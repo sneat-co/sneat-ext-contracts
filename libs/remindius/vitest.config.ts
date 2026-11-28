@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config';
 // Angular/Ionic/DOM dependency, so this config stays minimal.
 export default defineConfig({
   test: {
+    globals: true,
     pool: 'forks',
     isolate: true,
     environment: 'node',
