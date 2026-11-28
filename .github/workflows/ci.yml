@@ -55,7 +55,14 @@ jobs:
           # versions, so it legitimately touches packages with no plan. It is
           # recognised by changing the candidate metadata, which the
           # release-candidate-policy job then validates in full.
-          if ! git diff --quiet HEAD^1 HEAD -- .nx/release-candidate.json; then
+          # Fail closed: compare blob ids (the predicate release-candidate.mjs
+          # uses: existence + content, not file mode), and any git error aborts
+          # the step instead of exempting the PR.
+          set -euo pipefail
+          git rev-parse --verify HEAD^1 >/dev/null
+          base_blob="$(git rev-parse --quiet --verify HEAD^1:.nx/release-candidate.json || true)"
+          head_blob="$(git rev-parse --quiet --verify HEAD:.nx/release-candidate.json || true)"
+          if [ "$base_blob" != "$head_blob" ]; then
             echo 'Release-candidate PR: validated by release-candidate-policy.'
             exit 0
           fi
