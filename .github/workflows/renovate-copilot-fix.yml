@@ -45,5 +45,5 @@ jobs:
       - uses: sneat-co/cicd/actions/renovate-copilot-fix@main
         with:
           copilot-trigger-token: ${{ secrets.COPILOT_TRIGGER_TOKEN }}
-          check-hint: "for d in */go.mod; do (cd \"$(dirname \"$d\")\" && GOWORK=off go vet ./... && GOWORK=off go test ./...); done ; pnpm nx affected --target=lint,test,build --base=origin/main"
+          check-hint: "for d in */go.mod; do (cd \"$(dirname \"$d\")\" && GOWORK=off go vet ./... && GOWORK=off go test ./...); done ; pnpm nx affected --target=lint,test,build --base=origin/main ; then run pnpm nx release plan:check --base=origin/main --head=HEAD. If it reports touched projects missing version plans, add a patch plan for them (a dependency bump in a published package is a shippable change): for each reported project create .nx/version-plans/renovate-<short-name>.md with exactly the lines '---', '<project>: patch' (the project name as reported, for example contactus-contract), '---', a blank line, then a one-line description of the dependency bump (flat path, unquoted bump, non-empty body) and re-run until it passes"
           pr: ${{ inputs.pr }}
