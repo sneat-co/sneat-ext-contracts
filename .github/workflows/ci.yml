@@ -34,11 +34,23 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # plan:check diffs against the PR base, so the base must be reachable.
+          fetch-depth: 0
 
       - name: Setup pnpm + Node
         uses: sneat-co/cicd/actions/setup-pnpm-node@main
         with:
           working-directory: .
+
+      # A releasable package changed without a .nx/version-plans/*.md plan
+      # would merge green and publish nothing (backstage lesson
+      # a-successful-release-run-must-not-hide-a-noop-publication).
+      - name: Version plan check
+        # Release-candidate PRs (prepare-release.yml) consume the plans and bump
+        # versions, so they legitimately touch packages with no plan.
+        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/contracts-')
+        run: pnpm nx release plan:check --base=${{ github.event.pull_request.base.sha }} --head=HEAD
 
       # REQ tier-coherence-check: the latest published version of every
       # contract this repo owns (contracts.json) must install and type-check
