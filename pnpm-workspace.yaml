@@ -10,14 +10,17 @@ packages:
 # peerDependenciesMeta marks them optional (pnpm/pnpm#11155), so the override
 # alone is not sufficient — see .pnpmfile.cjs for the reliable fix.
 overrides:
-  'js-yaml@4': ^5.0.0
-  'undici@7': ^8.0.0
+  'js-yaml@4': ^4.3.2
+  'undici@7': ^7.29.1
   'zone.js': '-'
 
-onlyBuiltDependencies:
-  - '@firebase/util'
-  - '@parcel/watcher'
-  - '@swc/core'
-  - esbuild
-  - nx
-  - unrs-resolver
+allowBuilds:
+  '@firebase/util': true
+  '@parcel/watcher': true
+  '@swc/core': true
+  esbuild: true
+  lmdb: false
+  msgpackr-extract: false
+  nx: true
+  protobufjs: false
+  unrs-resolver: true

@@ -14,6 +14,7 @@ export default defineConfig({
     ],
   },
   test: {
+    globals: true,
     pool: 'forks',
     isolate: true,
     environment: 'jsdom',
