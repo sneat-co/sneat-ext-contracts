@@ -47,10 +47,19 @@ jobs:
       # would merge green and publish nothing (backstage lesson
       # a-successful-release-run-must-not-hide-a-noop-publication).
       - name: Version plan check
-        # Release-candidate PRs (prepare-release.yml) consume the plans and bump
-        # versions, so they legitimately touch packages with no plan.
-        if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/contracts-')
-        run: pnpm nx release plan:check --base=${{ github.event.pull_request.base.sha }} --head=HEAD
+        if: github.event_name == 'pull_request'
+        run: |
+          # On pull_request the checkout is the synthetic merge commit, so HEAD^1
+          # is the live base tip (the payload's base.sha can be stale).
+          # A generated release-candidate PR consumes the plans and bumps
+          # versions, so it legitimately touches packages with no plan. It is
+          # recognised by changing the candidate metadata, which the
+          # release-candidate-policy job then validates in full.
+          if ! git diff --quiet HEAD^1 HEAD -- .nx/release-candidate.json; then
+            echo 'Release-candidate PR: validated by release-candidate-policy.'
+            exit 0
+          fi
+          pnpm nx release plan:check --base=HEAD^1 --head=HEAD
 
       # REQ tier-coherence-check: the latest published version of every
       # contract this repo owns (contracts.json) must install and type-check
