@@ -1028,10 +1028,10 @@ function nonNegativeAmount(
     return parseExactDecimalString(value);
   } catch (error) {
     if (error instanceof RangeError) {
-      throw new RangeError(`${name}: ${error.message}`);
+      throw new RangeError(`${name}: ${error.message}`, { cause: error });
     }
     if (error instanceof Error) {
-      throw new TypeError(`${name}: ${error.message}`);
+      throw new TypeError(`${name}: ${error.message}`, { cause: error });
     }
     throw error;
   }

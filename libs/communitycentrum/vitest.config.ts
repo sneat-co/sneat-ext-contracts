@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 // no DOM or Ionic dependencies, so a plain node environment is enough.
 export default defineConfig({
   test: {
+    globals: true,
     pool: 'forks',
     environment: 'node',
   },
