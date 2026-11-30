@@ -24,8 +24,8 @@ jobs:
       targets: "lint test build"
       # This repo starts strict — no bare ^0.0.x peer ranges may ever enter it,
       # and zone.js (eliminated fleet-wide 2026-08-25, backstage lesson
-      # L2026-08-25-2038) must never become resolvable (see .pnpmfile.cjs and
-      # the `zone.js` override in pnpm-workspace.yaml).
+      # L2026-08-25-2038) must never become resolvable (see the `zone.js`
+      # override in pnpm-workspace.yaml); check-zonejs enforces it.
       check-zonejs: true
       peer-range-strict: true
 
