@@ -167,20 +167,54 @@ jobs:
         if: steps.plans.outputs.has == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           SOURCE: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
           [[ -n "${GH_TOKEN:-}" ]] || { echo '::error::Sneat Releaser app token is empty; check the SNEAT_RELEASER_APP_ID variable and SNEAT_RELEASER_PRIVATE_KEY secret'; exit 1; }
           gh auth setup-git
-          existing="$(gh pr list --base main --state open --json headRefName,headRefOid,isCrossRepository --jq '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("release/contracts-")))]')"
+          existing="$(gh pr list --base main --state open --json number,author,headRefName,headRefOid,isCrossRepository --jq '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("release/contracts-")))]')"
           count="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).length))' "$existing")"
           if [[ "$count" == 1 ]]; then
-            head="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0].headRefOid)' "$existing")"
+            field() { node -e 'const p=JSON.parse(process.argv[1])[0]; process.stdout.write(String(process.argv[2].split(".").reduce((o,k)=>o[k],p)))' "$existing" "$1"; }
+            head="$(field headRefOid)"
             git fetch --no-tags origin "$head"
-            git checkout --detach "$head"
-            SOURCE="$SOURCE" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
-            echo 'The exact reviewed source already has an open verified contract release PR.'
-            exit 0
+            candidate_source="$(git rev-parse "$head^")"
+            if [[ "$candidate_source" == "$SOURCE" ]]; then
+              git checkout --detach "$head"
+              SOURCE="$SOURCE" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
+              echo 'The exact reviewed source already has an open verified contract release PR.'
+              exit 0
+            fi
+            # Replace the open PR only when it is a pristine generated
+            # candidate of older main history: its source is an ancestor of
+            # SOURCE, the Releaser App opened it, and it verifies against its
+            # own source. Anything else (an updated or extra-commit branch,
+            # a hand-made PR) needs a person, so fail.
+            set +e
+            git merge-base --is-ancestor "$candidate_source" "$SOURCE"
+            rc=$?
+            set -e
+            if [[ "$rc" != 0 ]]; then
+              echo "::error::open release PR #$(field number) is not a generated candidate of main history (its head's parent ${candidate_source} is not an ancestor of ${SOURCE}; git exit ${rc}); close or fix it by hand"
+              exit 1
+            fi
+            author="$(field author.login)"
+            [[ -n "${APP_SLUG:-}" && "$author" == "app/${APP_SLUG}" ]] || { echo "::error::open release PR #$(field number) was opened by ${author}, not app/${APP_SLUG:-?}; close it by hand"; exit 1; }
+            # Verify with this run's reviewed copy of the verifier, against
+            # the candidate's metadata only, and without the App token: the
+            # candidate branch's own tools are not trusted.
+            cp .nx/release-candidate.json "$RUNNER_TEMP/fresh-release-candidate.json"
+            git show "$head:.nx/release-candidate.json" > .nx/release-candidate.json
+            SOURCE="$candidate_source" CANDIDATE="$head" env -u GH_TOKEN node tools/release-candidate/release-candidate.mjs verify-generated
+            cp "$RUNNER_TEMP/fresh-release-candidate.json" .nx/release-candidate.json
+            stale="$(field number)"
+            observed="$(gh pr view "$stale" --repo "$GITHUB_REPOSITORY" --json state,headRefOid --jq '.state + " " + .headRefOid')"
+            [[ "$observed" == "OPEN $head" ]] || { echo "::error::release PR #${stale} changed while it was being checked (${observed}); rerun"; exit 1; }
+            echo "Closing stale release PR #${stale}: generated from ${candidate_source}, main is now ${SOURCE}."
+            gh pr close "$stale" --repo "$GITHUB_REPOSITORY" --delete-branch \
+              --comment "Superseded: generated from ${candidate_source}; main is now at ${SOURCE}. A fresh candidate replaces it."
+            count=0
           fi
           [[ "$count" == 0 ]] || { echo '::error::multiple contract release pull requests are open'; exit 1; }
           label="$(node -e 'console.log(require("./.nx/release-candidate.json").releases.map(r=>r.project+"@"+r.version).join(", "))')"
