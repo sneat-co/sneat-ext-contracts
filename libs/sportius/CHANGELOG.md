@@ -1,3 +1,13 @@
+## 0.3.4 (2026-11-30)
+
+### 🩹 Fixes
+
+- Bump the vitest devDependency to 5.1.2 (no change for consumers). ([27f2699](https://github.com/sneat-co/sneat-ext-contracts/commit/27f2699))
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok @trakhimenok
+
 ## 0.3.3 (2026-09-02)
 
 ### 🩹 Fixes

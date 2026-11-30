@@ -1,3 +1,13 @@
+## 0.1.8 (2026-11-30)
+
+### 🩹 Fixes
+
+- Bump @sneat/extension-template-contract to 0.1.0; the peer range is now `^0.1.0`. ([ea159e6](https://github.com/sneat-co/sneat-ext-contracts/commit/ea159e6))
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok @trakhimenok
+
 ## 0.1.7 (2026-11-30)
 
 ### 🩹 Fixes

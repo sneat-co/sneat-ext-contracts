@@ -1,58 +1,36 @@
 {
   "schemaVersion": 1,
-  "reviewedSource": "d03355cd3ef4f9a1761f65a4404c12fce325c6bd",
+  "reviewedSource": "225fd899d4e7102e899de5580c6c6f146acc62ac",
   "plans": [
     {
-      "path": ".nx/version-plans/calendarius-show-roles.md",
-      "sha256": "0e418977f7d3cdbf94d59e53ad9660046ede4669c5bbfec1e4956fb66cf0d968"
+      "path": ".nx/version-plans/renovate-commitius-template-contract-0-1.md",
+      "sha256": "021357c1c68c9ae0581ecc59740cbc5ecbca4aae24924cf59b5547982b202f05"
     },
     {
-      "path": ".nx/version-plans/calendarius-speaker-role.md",
-      "sha256": "d8092e7e83df53169475395fc205b0cc9c5eb0c0e42192a7efb989cbb1c40891"
-    },
-    {
-      "path": ".nx/version-plans/calendarius-viewer-role.md",
-      "sha256": "6581c504ddf5443f9a2189af050744960a6c297ad525d5a64cc1491cd6e9f7f3"
-    },
-    {
-      "path": ".nx/version-plans/renovate-commitius-contract.md",
-      "sha256": "c2b3b490185b26c702234422a864c667faabbccc784193a9e093cb9b5f3ef5e2"
-    },
-    {
-      "path": ".nx/version-plans/renovate-eventius-contract.md",
-      "sha256": "f355372210e313f04facca6d131fb45d3d9e4a26c07154ba0ace56a443a554c6"
+      "path": ".nx/version-plans/renovate-sportius-vitest-5-1-2.md",
+      "sha256": "f3dcc17e954a70382ce30d4f19778c4504c004e796373672610cac51bdbb7bf4"
     }
   ],
   "releases": [
-    {
-      "family": "calendarius",
-      "project": "calendarius-contract",
-      "package": "@sneat/extension-calendarius-contract",
-      "manifestPath": "libs/calendarius/package.json",
-      "changelogPath": "libs/calendarius/CHANGELOG.md",
-      "version": "0.29.0",
-      "npmTag": "calendarius-contract-v0.29.0",
-      "siblingGoTag": "calendarius/v0.29.0"
-    },
     {
       "family": "commitius",
       "project": "commitius-contract",
       "package": "@sneat/extension-commitius-contract",
       "manifestPath": "libs/commitius/package.json",
       "changelogPath": "libs/commitius/CHANGELOG.md",
-      "version": "0.1.7",
-      "npmTag": "commitius-contract-v0.1.7",
+      "version": "0.1.8",
+      "npmTag": "commitius-contract-v0.1.8",
       "siblingGoTag": null
     },
     {
-      "family": "eventius",
-      "project": "eventius-contract",
-      "package": "@sneat/extension-eventius-contract",
-      "manifestPath": "libs/eventius/package.json",
-      "changelogPath": "libs/eventius/CHANGELOG.md",
-      "version": "0.0.9",
-      "npmTag": "eventius-contract-v0.0.9",
-      "siblingGoTag": "eventius/v0.0.9"
+      "family": "sportius",
+      "project": "sportius-contract",
+      "package": "@sneat/extension-sportius-contract",
+      "manifestPath": "libs/sportius/package.json",
+      "changelogPath": "libs/sportius/CHANGELOG.md",
+      "version": "0.3.4",
+      "npmTag": "sportius-contract-v0.3.4",
+      "siblingGoTag": "sportius/v0.3.4"
     }
   ]
 }
