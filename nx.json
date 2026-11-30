@@ -90,7 +90,12 @@
       "!contract-generator"
     ],
     "projectsRelationship": "independent",
-    "versionPlans": true,
+    "versionPlans": {
+      "ignorePatternsForPlanCheck": [
+        "**/*.spec.ts",
+        "**/*.test.ts"
+      ]
+    },
     "git": {
       "commit": true,
       "tag": true,

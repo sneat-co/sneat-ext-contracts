@@ -34,11 +34,39 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # plan:check diffs against the PR base, so the base must be reachable.
+          fetch-depth: 0
 
       - name: Setup pnpm + Node
         uses: sneat-co/cicd/actions/setup-pnpm-node@main
         with:
           working-directory: .
+
+      # A releasable package changed without a .nx/version-plans/*.md plan
+      # would merge green and publish nothing (backstage lesson
+      # a-successful-release-run-must-not-hide-a-noop-publication).
+      - name: Version plan check
+        if: github.event_name == 'pull_request'
+        run: |
+          # On pull_request the checkout is the synthetic merge commit, so HEAD^1
+          # is the live base tip (the payload's base.sha can be stale).
+          # A generated release-candidate PR consumes the plans and bumps
+          # versions, so it legitimately touches packages with no plan. It is
+          # recognised by changing the candidate metadata, which the
+          # release-candidate-policy job then validates in full.
+          # Fail closed: compare blob ids (the predicate release-candidate.mjs
+          # uses: existence + content, not file mode), and any git error aborts
+          # the step instead of exempting the PR.
+          set -euo pipefail
+          git rev-parse --verify HEAD^1 >/dev/null
+          base_blob="$(git rev-parse --quiet --verify HEAD^1:.nx/release-candidate.json || true)"
+          head_blob="$(git rev-parse --quiet --verify HEAD:.nx/release-candidate.json || true)"
+          if [ "$base_blob" != "$head_blob" ]; then
+            echo 'Release-candidate PR: validated by release-candidate-policy.'
+            exit 0
+          fi
+          pnpm nx release plan:check --base=HEAD^1 --head=HEAD
 
       # REQ tier-coherence-check: the latest published version of every
       # contract this repo owns (contracts.json) must install and type-check

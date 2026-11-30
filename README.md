@@ -50,7 +50,15 @@ The release workflow contract is:
    (`pnpm nx release plan`, or hand-author a file under `.nx/version-plans/`)
    — this is what makes `nx release` touch that project and only that
    project. No version plan, no version bump, no publish, no matter what else
-   changed in the PR.
+   changed in the PR. CI enforces this: `nx release plan:check` fails the PR
+   when a file under `libs/<family>/` changed and no plan names that package.
+   It cannot see a lockstep family's Go module (`<family>/*.go`, outside
+   `libs/`): a Go-only edit still needs a plan for the family's npm package,
+   or no Go tag is cut. There is no `none`
+   bump (Nx rejects it). Changes to `*.spec.ts` / `*.test.ts` are ignored by
+   the check (`release.versionPlans.ignorePatternsForPlanCheck` in `nx.json`),
+   so test-only changes need no plan; any other change to a package, even a
+   non-functional one, needs a plan (use `patch`).
 3. Open one PR. CI enforces, on every PR, the module-boundary rules
    (`docs/boundaries.md`), peer-range strictness, the zone.js guard, and the
    tier-coherence check (every owned contract's npm-latest still installs and

@@ -25,6 +25,7 @@ export default defineConfig({
     noExternal: [/@ionic\//],
   },
   test: {
+    globals: true,
     server: { deps: { inline: [/@ionic/] } },
   },
 });
