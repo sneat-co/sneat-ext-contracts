@@ -167,6 +167,7 @@ jobs:
         if: steps.plans.outputs.has == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           SOURCE: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
@@ -199,12 +200,17 @@ jobs:
               exit 1
             fi
             author="$(field author.login)"
-            [[ "$author" == "app/sneat-releaser" ]] || { echo "::error::open release PR #$(field number) was opened by ${author}, not the Sneat Releaser app; close it by hand"; exit 1; }
-            generated="$(git rev-parse HEAD)"
-            git checkout --detach "$head"
-            SOURCE="$candidate_source" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
-            git checkout --detach "$generated"
+            [[ -n "${APP_SLUG:-}" && "$author" == "app/${APP_SLUG}" ]] || { echo "::error::open release PR #$(field number) was opened by ${author}, not app/${APP_SLUG:-?}; close it by hand"; exit 1; }
+            # Verify with this run's reviewed copy of the verifier, against
+            # the candidate's metadata only, and without the App token: the
+            # candidate branch's own tools are not trusted.
+            cp .nx/release-candidate.json "$RUNNER_TEMP/fresh-release-candidate.json"
+            git show "$head:.nx/release-candidate.json" > .nx/release-candidate.json
+            SOURCE="$candidate_source" CANDIDATE="$head" env -u GH_TOKEN node tools/release-candidate/release-candidate.mjs verify-generated
+            cp "$RUNNER_TEMP/fresh-release-candidate.json" .nx/release-candidate.json
             stale="$(field number)"
+            observed="$(gh pr view "$stale" --repo "$GITHUB_REPOSITORY" --json state,headRefOid --jq '.state + " " + .headRefOid')"
+            [[ "$observed" == "OPEN $head" ]] || { echo "::error::release PR #${stale} changed while it was being checked (${observed}); rerun"; exit 1; }
             echo "Closing stale release PR #${stale}: generated from ${candidate_source}, main is now ${SOURCE}."
             gh pr close "$stale" --repo "$GITHUB_REPOSITORY" --delete-branch \
               --comment "Superseded: generated from ${candidate_source}; main is now at ${SOURCE}. A fresh candidate replaces it."
