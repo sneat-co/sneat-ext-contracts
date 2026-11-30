@@ -1,3 +1,13 @@
+## 0.1.7 (2026-11-30)
+
+### 🩹 Fixes
+
+- Bump @sneat/extension-template-contract to 0.0.39. ([53c6941](https://github.com/sneat-co/sneat-ext-contracts/commit/53c6941))
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok @trakhimenok
+
 ## 0.1.6 (2026-11-03)
 
 ### 🚀 Features

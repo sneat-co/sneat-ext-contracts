@@ -1,3 +1,17 @@
+## 0.0.9 (2026-11-30)
+
+### 🩹 Fixes
+
+- Bump @sneat/extension-template-contract to 0.0.39 and @sneat/extension-calendarius-contract to ^0.28.0. ([53c6941](https://github.com/sneat-co/sneat-ext-contracts/commit/53c6941))
+
+### 🧱 Updated Dependencies
+
+- Updated calendarius-contract to 0.29.0
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok @trakhimenok
+
 ## 0.0.8 (2026-09-02)
 
 ### 🩹 Fixes
