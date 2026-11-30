@@ -176,11 +176,28 @@ jobs:
           count="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).length))' "$existing")"
           if [[ "$count" == 1 ]]; then
             head="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0].headRefOid)' "$existing")"
+            stale_branch="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0].headRefName)' "$existing")"
             git fetch --no-tags origin "$head"
-            git checkout --detach "$head"
-            SOURCE="$SOURCE" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
-            echo 'The exact reviewed source already has an open verified contract release PR.'
-            exit 0
+            if [[ "$(git rev-parse "$head^")" == "$SOURCE" ]]; then
+              git checkout --detach "$head"
+              SOURCE="$SOURCE" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
+              echo 'The exact reviewed source already has an open verified contract release PR.'
+              exit 0
+            fi
+            candidate_source="$(git rev-parse "$head^")"
+            if ! git merge-base --is-ancestor "$candidate_source" "$SOURCE"; then
+              # A newer run already opened a candidate (this is an older or
+              # rerun source); leave it alone.
+              echo "The open release PR on ${stale_branch} comes from ${candidate_source}, which is not older than ${SOURCE}; nothing to do."
+              exit 0
+            fi
+            # The open candidate was generated from older source (main moved,
+            # e.g. a new version plan landed). It can never verify against
+            # this source, so replace it instead of failing every run.
+            echo "Closing stale release PR on ${stale_branch}: its source is ${candidate_source}, not ${SOURCE}."
+            gh pr close "$stale_branch" --delete-branch \
+              --comment "Superseded: generated from ${candidate_source}; main is now at ${SOURCE}. A fresh candidate replaces it."
+            count=0
           fi
           [[ "$count" == 0 ]] || { echo '::error::multiple contract release pull requests are open'; exit 1; }
           label="$(node -e 'console.log(require("./.nx/release-candidate.json").releases.map(r=>r.project+"@"+r.version).join(", "))')"
