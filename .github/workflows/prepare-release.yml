@@ -172,30 +172,41 @@ jobs:
           set -euo pipefail
           [[ -n "${GH_TOKEN:-}" ]] || { echo '::error::Sneat Releaser app token is empty; check the SNEAT_RELEASER_APP_ID variable and SNEAT_RELEASER_PRIVATE_KEY secret'; exit 1; }
           gh auth setup-git
-          existing="$(gh pr list --base main --state open --json headRefName,headRefOid,isCrossRepository --jq '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("release/contracts-")))]')"
+          existing="$(gh pr list --base main --state open --json number,author,headRefName,headRefOid,isCrossRepository --jq '[.[] | select(.isCrossRepository == false and (.headRefName | startswith("release/contracts-")))]')"
           count="$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).length))' "$existing")"
           if [[ "$count" == 1 ]]; then
-            head="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0].headRefOid)' "$existing")"
-            stale_branch="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0].headRefName)' "$existing")"
+            field() { node -e 'const p=JSON.parse(process.argv[1])[0]; process.stdout.write(String(process.argv[2].split(".").reduce((o,k)=>o[k],p)))' "$existing" "$1"; }
+            head="$(field headRefOid)"
             git fetch --no-tags origin "$head"
-            if [[ "$(git rev-parse "$head^")" == "$SOURCE" ]]; then
+            candidate_source="$(git rev-parse "$head^")"
+            if [[ "$candidate_source" == "$SOURCE" ]]; then
               git checkout --detach "$head"
               SOURCE="$SOURCE" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
               echo 'The exact reviewed source already has an open verified contract release PR.'
               exit 0
             fi
-            candidate_source="$(git rev-parse "$head^")"
-            if ! git merge-base --is-ancestor "$candidate_source" "$SOURCE"; then
-              # A newer run already opened a candidate (this is an older or
-              # rerun source); leave it alone.
-              echo "The open release PR on ${stale_branch} comes from ${candidate_source}, which is not older than ${SOURCE}; nothing to do."
-              exit 0
+            # Replace the open PR only when it is a pristine generated
+            # candidate of older main history: its source is an ancestor of
+            # SOURCE, the Releaser App opened it, and it verifies against its
+            # own source. Anything else (an updated or extra-commit branch,
+            # a hand-made PR) needs a person, so fail.
+            set +e
+            git merge-base --is-ancestor "$candidate_source" "$SOURCE"
+            rc=$?
+            set -e
+            if [[ "$rc" != 0 ]]; then
+              echo "::error::open release PR #$(field number) is not a generated candidate of main history (its head's parent ${candidate_source} is not an ancestor of ${SOURCE}; git exit ${rc}); close or fix it by hand"
+              exit 1
             fi
-            # The open candidate was generated from older source (main moved,
-            # e.g. a new version plan landed). It can never verify against
-            # this source, so replace it instead of failing every run.
-            echo "Closing stale release PR on ${stale_branch}: its source is ${candidate_source}, not ${SOURCE}."
-            gh pr close "$stale_branch" --delete-branch \
+            author="$(field author.login)"
+            [[ "$author" == "app/sneat-releaser" ]] || { echo "::error::open release PR #$(field number) was opened by ${author}, not the Sneat Releaser app; close it by hand"; exit 1; }
+            generated="$(git rev-parse HEAD)"
+            git checkout --detach "$head"
+            SOURCE="$candidate_source" CANDIDATE="$head" node tools/release-candidate/release-candidate.mjs verify-generated
+            git checkout --detach "$generated"
+            stale="$(field number)"
+            echo "Closing stale release PR #${stale}: generated from ${candidate_source}, main is now ${SOURCE}."
+            gh pr close "$stale" --repo "$GITHUB_REPOSITORY" --delete-branch \
               --comment "Superseded: generated from ${candidate_source}; main is now at ${SOURCE}. A fresh candidate replaces it."
             count=0
           fi
