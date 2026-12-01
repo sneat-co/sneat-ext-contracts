@@ -9,8 +9,8 @@ go 1.26.0
 toolchain go1.27.4
 
 require (
-	github.com/dal-go/dalgo v0.104.1
-	github.com/sneat-co/sneat-go-core v0.87.0
+	github.com/dal-go/dalgo v0.104.2
+	github.com/sneat-co/sneat-go-core v0.87.2
 	github.com/sneat-co/sneat-go-core/convospec v0.1.3
 )
 
