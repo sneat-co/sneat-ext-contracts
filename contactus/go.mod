@@ -8,7 +8,7 @@ require (
 	github.com/dal-go/dalgo v0.104.3
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2
-	github.com/sneat-co/sneat-go-core v0.87.2
+	github.com/sneat-co/sneat-go-core v0.87.3
 	github.com/strongo/slice v0.3.16
 	github.com/strongo/strongoapp v0.31.75
 	github.com/strongo/validation v0.0.19
