@@ -5,7 +5,7 @@ go 1.27.0
 toolchain go1.27.4
 
 require (
-	github.com/crediterra/money v0.4.2
+	github.com/crediterra/money v0.4.3
 	github.com/dal-go/dalgo v0.105.1
 	github.com/sneat-co/sneat-go-core v0.88.1
 	github.com/stretchr/testify v1.12.1
