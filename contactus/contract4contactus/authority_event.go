@@ -17,6 +17,14 @@ const AuthorityEventsCollection = "authorityEvents"
 // ContactAuthorityEvent is immutable native transition evidence, not an access
 // grant or a membership directory. Products must reread current authority when
 // processing it. Store in the SAME transaction as the new contact epochs.
+// One exception: a member listed only in the Space's contact briefs, with no
+// contact document, departs with a synthetic event (Status "deleted", Member
+// false, no UserID, epochs drawn fresh for that transaction attempt and stored
+// nowhere else), inserted in the transaction that removes the brief. Rereading
+// current authority then finds no contact document: no membership through it.
+// Founder ruling, 2026-12-11, verbatim: "Synthetic event (Recommended)". Keep
+// the synthetic deleted event in the existing events collection and schema,
+// and amend the event contract to allow a departure with no contact document.
 // Delivery is durable: consumers acknowledge only after their own idempotent
 // command commits, never before attempting delivery.
 //

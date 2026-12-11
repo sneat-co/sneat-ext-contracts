@@ -77,6 +77,11 @@ type ContactAuthorityState struct {
 // MembershipChanged/inviteRepairsMembership (including index repair), and it
 // does not treat observation time as a cause. It is not permission or evidence
 // by itself and does not authorize anything.
+//
+// The one exception to "only after a real server-owned epoch write" is the
+// synthetic departure of a member that has a brief but no contact document,
+// described on ContactAuthorityEvent; it is declared
+// ContactAuthorityTransitionNative, since the member fact did change.
 func ClassifyContactAuthorityTransition(before *ContactAuthorityState, after ContactAuthorityState) ContactAuthorityTransitionKind {
 	if before == nil {
 		return ContactAuthorityTransitionCreation
