@@ -10,7 +10,7 @@ toolchain go1.27.4
 
 require (
 	github.com/dal-go/dalgo v0.105.2
-	github.com/sneat-co/sneat-go-core v0.90.0
+	github.com/sneat-co/sneat-go-core v0.90.3
 	github.com/sneat-co/sneat-go-core/convospec v0.1.3
 )
 
@@ -20,6 +20,6 @@ require (
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a // indirect
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/strongo/random v0.0.3 // indirect
-	github.com/strongo/validation v0.0.19 // indirect
+	github.com/strongo/validation v0.0.20 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 )
