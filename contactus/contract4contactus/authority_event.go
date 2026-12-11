@@ -20,8 +20,10 @@ const AuthorityEventsCollection = "authorityEvents"
 // One exception: a member listed only in the Space's contact briefs, with no
 // contact document, departs with a synthetic event (Status "deleted", Member
 // false, no UserID, epochs drawn fresh for that transaction attempt and stored
-// nowhere else), inserted in the transaction that removes the brief. Rereading
-// current authority then finds no contact document: no membership through it.
+// nowhere else), inserted in the transaction that ends the brief's member
+// binding, whether it removes the brief or strips its member role and keeps
+// it. Rereading current authority then finds no contact document: no
+// membership through it.
 // Founder ruling, 2026-12-11, verbatim: "Synthetic event (Recommended)". Keep
 // the synthetic deleted event in the existing events collection and schema,
 // and amend the event contract to allow a departure with no contact document.
