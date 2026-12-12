@@ -10,7 +10,7 @@ require (
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2
 	github.com/sneat-co/sneat-go-core v0.90.3
 	github.com/strongo/slice v0.3.17
-	github.com/strongo/strongoapp v0.31.76
+	github.com/strongo/strongoapp v0.31.77
 	github.com/strongo/validation v0.0.20
 )
 
