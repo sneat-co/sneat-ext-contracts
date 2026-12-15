@@ -14,17 +14,28 @@ export interface ISlotReservationResource {
 }
 
 /**
- * A hold of `resource` for `holder` (an opaque consumer reference, e.g.
- * "cmSessions/ab12") over the half-open interval
+ * The linkage reference of what holds a reservation, in the reservation's
+ * space, e.g. { module: 'commitius', collection: 'cmSessions', itemID: 'ab12' }.
+ * Each part is 1..64 ASCII letters, digits or underscores.
+ */
+export interface ISlotReservationHolder {
+  readonly module: string;
+  readonly collection: string;
+  readonly itemID: string;
+}
+
+/**
+ * A hold of `resource` for `holder` over the half-open interval
  * [startsAt, startsAt + minutes), stored on one occurrence of a recurring
- * slot. It lies on the day record's local date.
+ * slot. It lies on the day record's local date. Every member of the space
+ * can read it.
  */
 export interface ISlotReservation {
   /** Firestore timestamp (stored in UTC). */
   readonly startsAt: timestamp;
   readonly minutes: number;
   readonly resource: ISlotReservationResource;
-  readonly holder: string;
+  readonly holder: ISlotReservationHolder;
   readonly requestID: string;
 }
 

@@ -2,24 +2,45 @@
 calendarius-contract: major
 ---
 
-Add slot reservations to recurring happenings. Go: `RecurringScheduleFacade`
-gains `ReserveSlot` and `ReleaseSlotReservation`, `calendariusmodels.SlotReservation`
-(with a `Resource` that must be a Contactus contact, `Validate`,
+Add slot reservations on occurrences of recurring happenings as a capability
+of their own. Go: `facade4calendarius.SlotReservationsFacade` with
+`ReserveSlot` (returns `calendariusmodels.SlotReservationMutation` with
+Disposition `acquired`, `replayed` or `released`), `ReleaseSlotReservation`
+and `ListSlotReservations` (`SlotReservationQuery`, results
+`OccurrenceSlotReservation`), and the sentinels `ErrSlotTaken`,
+`ErrOccurrenceCancelled` and `ErrDayReservationCapacity`.
+`RecurringScheduleFacade` and `Occurrence` are unchanged, so existing
+implementations keep compiling. `calendariusmodels.SlotReservation` holds a
+Contactus contact (`Resource`) for a `Holder` that is a linkage reference
+(module, collection, itemID; 1..64 ASCII letters, digits or underscores each)
+over a whole-minute interval on one local day, with `Validate`,
 `ValidateLocalDay`, `Overlaps`, `Conflicts`, `SameHold`,
-`CompareSlotReservations`), `ErrSlotTaken`, and `Occurrence.Reservations`. A
-reservation blocks its contact for other holders across every happening and
-slot on the day records for localDate-2..+2; a released request ID stays used.
-Behaviour change: `ValidateRecurringRequestID` now refuses request IDs starting
-with the reserved prefix `~` (`RecurringRequestIDReservedPrefix`). No known
-caller sends one: request IDs reach the recurring-schedule facade only from
-CommittedMe's opIDs (`cm-…`) via sneat-go, and the Calendarius frontend
-generates none. `SlotReservation.Validate` checks the whole minute in UTC, the
-resource's contact ID must be ASCII `[A-Za-z0-9_]`, and `ValidateLocalDay`
-refuses dates before year 0001 and always terminates, even on toolchains whose
-`ZoneBounds` does not move forward (Go before 1.27.5). Only call `ReserveSlot`
-once every running sneat-go uses the calendarius/backend release that ships
-slot reservations; never roll sneat-go back below it while reservations exist,
-because an older AdjustSlot rewrites the day record and drops them. The conformance suite covers
-them and requires the `ConformanceReservationContactIDs` contacts to be seeded.
-TypeScript: `ISlotAdjustment.reservations` (`ISlotReservation`,
-`ISlotReservationResource`) on calendar day records.
+`SlotReservationConflict` and `CompareSlotReservations`. A reservation blocks
+its contact for other holders across every happening and slot on the day
+records for localDate-2..+2; a cancelled occurrence and a deleted contact take
+no new holds; a day stores at most `SlotReservationsPerDayMax` (200)
+reservations; a released request ID stays used. The conformance suite
+`RunSlotReservationsFacadeConformance` covers them and requires the
+`ConformanceReservationContactIDs` contacts and the deleted
+`ConformanceDeletedContactID` contact to be seeded; the recurring-schedule
+suite needs no contacts.
+
+Behaviour changes for existing callers:
+`ValidateRecurringRequestID` refuses request IDs starting with the reserved
+prefix `~` (`RecurringRequestIDReservedPrefix`); no known caller sends one
+(request IDs reach the recurring-schedule facade only from CommittedMe's
+`cm-…` opIDs via sneat-go, and the Calendarius frontend generates none).
+`AppendRequestID` keeps the last 20 request IDs and, apart from them, the last
+20 `~` provider records, so reservation releases never evict an earlier
+cancel's or reschedule's request ID. The recurring-schedule conformance suite
+now requires a malformed space ID (`ValidateRecurringSpaceID`) to wrap
+`ErrInvalidRecurringRequest` and a blank user ID to be
+`ErrEventHappeningUnauthorized`, never a panic.
+
+Only call `ReserveSlot` once every running sneat-go uses the
+calendarius/backend release that ships slot reservations; never roll sneat-go
+back below it while reservations exist, because an older AdjustSlot rewrites
+the day record and drops them. Reservations are stored on calendar day
+records that every member of the Space can read. TypeScript:
+`ISlotAdjustment.reservations` (`ISlotReservation`, `ISlotReservationResource`,
+`ISlotReservationHolder`) on calendar day records.
