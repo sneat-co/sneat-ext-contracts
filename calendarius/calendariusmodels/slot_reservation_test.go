@@ -72,6 +72,11 @@ func TestSlotReservation_Validate(t *testing.T) {
 		"spaced holder":    func(v *SlotReservation) { v.Holder.ItemID = " o_ab12" },
 		"long holder":      func(v *SlotReservation) { v.Holder.ItemID = strings.Repeat("h", SlotReservationRefPartMaxBytes+1) },
 		"holder subPath":   func(v *SlotReservation) { v.Holder.SubPath = "x" },
+		"holder colon":     func(v *SlotReservation) { v.Holder.Collection = "orders:x" },
+		"holder tab":       func(v *SlotReservation) { v.Holder.ItemID = "o\tab" },
+		"holder control":   func(v *SlotReservation) { v.Holder.ExtID = "commi\x00tius" },
+		"holder bad UTF-8": func(v *SlotReservation) { v.Holder.ItemID = "o\xff" },
+		"hyphen resource":  func(v *SlotReservation) { v.Resource.ItemID = "c-ana" },
 		"no request ID":    func(v *SlotReservation) { v.RequestID = "" },
 		"long request ID":  func(v *SlotReservation) { v.RequestID = strings.Repeat("r", SlotReservationRequestIDMaxBytes+1) },
 	} {
@@ -79,6 +84,30 @@ func TestSlotReservation_Validate(t *testing.T) {
 		mutate(&v)
 		if err := v.Validate(); !errors.Is(err, ErrInvalidRecurringRequest) {
 			t.Errorf("%s: error = %v, want ErrInvalidRecurringRequest", name, err)
+		}
+	}
+}
+
+// Holders may carry hyphens and other characters linkage refs use; every
+// accepted holder is a valid coretypes.ItemRef, and its release record stays
+// unambiguous because no part holds ':'.
+func TestValidateSlotReservationHolder_Accepts(t *testing.T) {
+	for _, holder := range []coretypes.ItemRef{
+		{ExtID: "chess-raiders", Collection: "sessions", ItemID: "cm-personal-a1b2c3d4e5f60708"},
+		{ExtID: "commitius", Collection: "cm-sessions", ItemID: "rs123.2026-10-22T17~00"},
+		{ExtID: "commitius", Collection: "orders", ItemID: "zakaz-é"},
+		{ExtID: "commitius", Collection: "orders", ItemID: strings.Repeat("h", SlotReservationRefPartMaxBytes)},
+	} {
+		if err := ValidateSlotReservationHolder(holder); err != nil {
+			t.Errorf("ValidateSlotReservationHolder(%v) = %v", holder, err)
+		}
+		if err := holder.Validate(); err != nil {
+			t.Errorf("%v is not a valid ItemRef: %v", holder, err)
+		}
+		v := validSlotReservation()
+		v.Holder = holder
+		if err := v.Validate(); err != nil {
+			t.Errorf("Validate() with holder %v = %v", holder, err)
 		}
 	}
 }
@@ -203,6 +232,24 @@ func TestSlotReservation_ValidateLocalDay(t *testing.T) {
 	}
 	if err := utcDay.ValidateLocalDay("0000-12-31", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Errorf("year 0: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+	// The interval is checked on its own: an empty or too long one is never
+	// on a date.
+	for _, minutes := range []int{0, -5, RecurringDurationMaxMinutes + 1} {
+		empty := utcDay
+		empty.Minutes = minutes
+		if err := empty.ValidateLocalDay("2026-12-21", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("%d minutes: error = %v, want ErrInvalidRecurringRequest", minutes, err)
+		}
+	}
+	if err := (SlotReservation{}).ValidateLocalDay("2026-12-21", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("zero reservation: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+	// An overnight slot's part after local midnight is not on its date.
+	overnight := validSlotReservation()
+	overnight.StartsAt, overnight.Minutes = time.Date(2026, time.December, 21, 23, 45, 0, 0, time.UTC), 30
+	if err := overnight.ValidateLocalDay("2026-12-21", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("past midnight: error = %v, want ErrInvalidRecurringRequest", err)
 	}
 	for name, c := range invalid {
 		if err := c.v.ValidateLocalDay(c.date, dublin); !errors.Is(err, ErrInvalidRecurringRequest) {

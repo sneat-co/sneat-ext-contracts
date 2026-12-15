@@ -17,7 +17,8 @@ export interface ISlotReservationResource {
  * The linkage reference of what holds a reservation, in the reservation's
  * space, e.g. { module: 'commitius', collection: 'orders', itemID: 'o_ab12' }.
  * Each consumer defines how its own records map onto a holder.
- * Each part is 1..64 ASCII letters, digits or underscores.
+ * Each part is 1..64 bytes of UTF-8 without whitespace, control characters,
+ * ':', '@' or '/' (hyphens are fine, e.g. 'chess-raiders').
  */
 export interface ISlotReservationHolder {
   readonly module: string;

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
@@ -78,7 +80,10 @@ const (
 //
 // A reservation lies on one local day: the occurrence's ORIGINAL local date
 // in the slot's time zone. Every instant of it is on that date, even across a
-// clock change (an end at exactly the next local midnight is allowed).
+// clock change (an end at exactly the next local midnight is allowed). So an
+// occurrence rescheduled to another date cannot be reserved on its new date,
+// and the part of an overnight slot after local midnight cannot be reserved
+// (SlotReservationsFacade.ReserveSlot); lifting either is a contract change.
 //
 // Visibility: reservations are stored on the Space's calendar day records,
 // which every member of the Space can read. Holder, Resource, RequestID and
@@ -96,10 +101,13 @@ type SlotReservation struct {
 	Resource coretypes.ItemRef
 	// Holder is the Sneat linkage reference of what holds the interval, in
 	// the reservation's Space, e.g. {ExtID: "commitius", Collection:
-	// "orders", ItemID: "o_ab12"}. Each consumer defines how its own records
-	// map onto a holder (a stable ID of 1..64 ASCII letters, digits or
-	// underscores per part). Two holders are the same only when all three
-	// parts are equal, so products that own their holders' module never
+	// "orders", ItemID: "o_ab12"} or {ExtID: "chess-raiders", Collection:
+	// "sessions", ItemID: "cm-personal-a1b2c3d4e5f60708"}. Each consumer
+	// defines how its own records map onto a holder: a stable reference
+	// that coretypes.ItemRef.Validate accepts, with each part 1..64 bytes of
+	// UTF-8 without whitespace, control characters, ':', '@' or '/'
+	// (ValidateSlotReservationHolder). Two holders are the same only when all
+	// three parts are equal, so products that own their holders' module never
 	// share a holder by accident.
 	Holder    coretypes.ItemRef
 	RequestID string
@@ -196,9 +204,17 @@ const localDayWalkExtraSteps = 8
 // ends on another date, and does not pass through another date in between
 // when the clock changes (e.g. a rollback across midnight). Every error wraps
 // ErrInvalidRecurringRequest, including a nil loc.
+//
+// It checks Minutes itself (1..RecurringDurationMaxMinutes), so an empty
+// interval is never on every date. Because the whole interval must be on
+// localDate, the part of an overnight slot after local midnight and an
+// occurrence rescheduled to another date are refused.
 func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) error {
 	if loc == nil {
 		return invalidRecurring("a time zone is required")
+	}
+	if v.Minutes <= 0 || v.Minutes > RecurringDurationMaxMinutes {
+		return invalidRecurring("reservation minutes must be 1..%d", RecurringDurationMaxMinutes)
 	}
 	day, err := time.Parse(time.DateOnly, localDate)
 	if err != nil {
@@ -273,21 +289,25 @@ func ValidateSlotReservationResource(resource coretypes.ItemRef) error {
 		return invalidRecurring("reservation resource must be a %s/%s item, got %s/%s",
 			SlotReservationResourceModule, SlotReservationResourceCollection, resource.ExtID, resource.Collection)
 	}
-	return validateSlotReservationRef("resource", resource)
+	return validateSlotReservationRef("resource", resource, isRefPart, "1..%d ASCII letters, digits or underscores")
 }
 
 // ValidateSlotReservationHolder validates a reservation holder: a whole item
-// of the reservation's own Space whose module, collection and itemID are
-// ASCII letters, digits and underscores (so no "@{spaceID}" suffix), without
-// a SubPath.
+// (no SubPath) of the reservation's own Space whose module, collection and itemID are each 1..64 bytes of valid
+// UTF-8 without whitespace, control characters, ':' (which keeps release
+// records unambiguous), '@' (so no "@{spaceID}" suffix) or '/'. Hyphens,
+// e.g. "chess-raiders" or "cm-personal-a1b2c3d4e5f60708", are allowed.
+//
+// Every holder it accepts passes coretypes.ItemRef.Validate too.
 func ValidateSlotReservationHolder(holder coretypes.ItemRef) error {
-	return validateSlotReservationRef("holder", holder)
+	return validateSlotReservationRef("holder", holder, isHolderPart,
+		"1..%d bytes of UTF-8 without whitespace, control characters, ':', '@' or '/'")
 }
 
-func validateSlotReservationRef(refName string, ref coretypes.ItemRef) error {
+func validateSlotReservationRef(refName string, ref coretypes.ItemRef, isPart func(string) bool, rule string) error {
 	for _, part := range [3][2]string{{"module", string(ref.ExtID)}, {"collection", ref.Collection}, {"itemID", ref.ItemID}} {
-		if name, value := part[0], part[1]; !isRefPart(value) {
-			return invalidRecurring("reservation %s %s must be 1..%d ASCII letters, digits or underscores"+
+		if name, value := part[0], part[1]; !isPart(value) {
+			return invalidRecurring("reservation %s %s must be "+rule+
 				" (an item of the reservation's Space, no @spaceID suffix), got %q", refName, name, SlotReservationRefPartMaxBytes, value)
 		}
 	}
@@ -315,6 +335,20 @@ func isRefPart(part string) bool {
 	}
 	for i := 0; i < len(part); i++ {
 		if c := part[i]; c != '_' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+			return false
+		}
+	}
+	return true
+}
+
+// isHolderPart reports whether part is 1..SlotReservationRefPartMaxBytes of
+// valid UTF-8 without whitespace, control characters, ':', '@' or '/'.
+func isHolderPart(part string) bool {
+	if part == "" || len(part) > SlotReservationRefPartMaxBytes || !utf8.ValidString(part) {
+		return false
+	}
+	for _, r := range part {
+		if r == ':' || r == '@' || r == '/' || unicode.IsSpace(r) || unicode.IsControl(r) {
 			return false
 		}
 	}
