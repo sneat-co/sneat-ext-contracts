@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ type referenceRecurringFacade struct {
 }
 
 type referenceRecurring struct {
+	spaceID     string
 	request     calendariusmodels.CreateRecurringHappeningRequest
 	fingerprint string
 	active      bool
@@ -33,7 +35,7 @@ func (f *referenceRecurringFacade) authorize(userID, spaceID string) error {
 	if err := calendariusmodels.ValidateRecurringSpaceID(spaceID); err != nil {
 		return err
 	}
-	if userID != RecurringScheduleConformanceUserID || spaceID != RecurringScheduleConformanceSpaceID {
+	if userID != RecurringScheduleConformanceUserID || spaceID != RecurringScheduleConformanceSpaceID && spaceID != ConformanceSecondSpaceID {
 		return facade4calendarius.ErrEventHappeningUnauthorized
 	}
 	return nil
@@ -46,7 +48,7 @@ func (f *referenceRecurringFacade) CreateRecurringHappening(_ context.Context, u
 	if err := request.Validate(); err != nil {
 		return calendariusmodels.RecurringHappeningMutation{}, err
 	}
-	result := calendariusmodels.RecurringHappeningMutation{HappeningID: "h-" + request.RequestID, Disposition: calendariusmodels.RecurringHappeningCreated}
+	result := calendariusmodels.RecurringHappeningMutation{HappeningID: "h-" + spaceID + "-" + request.RequestID, Disposition: calendariusmodels.RecurringHappeningCreated}
 	for i := range request.Slots {
 		result.SlotIDs = append(result.SlotIDs, request.SlotID(i))
 	}
@@ -58,7 +60,7 @@ func (f *referenceRecurringFacade) CreateRecurringHappening(_ context.Context, u
 		return result, nil
 	}
 	f.happenings[result.HappeningID] = &referenceRecurring{
-		request: request, fingerprint: request.Fingerprint(), active: true,
+		spaceID: spaceID, request: request, fingerprint: request.Fingerprint(), active: true,
 		cancelled: map[string]bool{}, moved: map[string]time.Time{}, applied: map[string]bool{},
 	}
 	return result, nil
@@ -75,24 +77,34 @@ func (f *referenceRecurringFacade) occurrence(userID, spaceID, happeningID, slot
 	if err != nil {
 		return nil, time.Time{}, calendariusmodels.ErrInvalidRecurringRequest
 	}
+	h, slot, err := f.openSlot(spaceID, happeningID, slotID)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	start, ok := referenceSlotStart(h.request, slot, date)
+	if !ok {
+		return nil, time.Time{}, facade4calendarius.ErrOccurrenceNotFound
+	}
+	return h, start, nil
+}
+
+// openSlot finds slotID of an open Happening of spaceID, whatever its
+// schedule says about any date.
+func (f *referenceRecurringFacade) openSlot(spaceID, happeningID, slotID string) (*referenceRecurring, calendariusmodels.RecurringWeeklySlot, error) {
 	h := f.happenings[happeningID]
-	if h == nil {
-		return nil, time.Time{}, facade4calendarius.ErrRecurringHappeningNotFound
+	if h == nil || h.spaceID != spaceID {
+		return nil, calendariusmodels.RecurringWeeklySlot{}, facade4calendarius.ErrRecurringHappeningNotFound
 	}
 	for i, slot := range h.request.Slots {
 		if h.request.SlotID(i) != slotID {
 			continue
 		}
 		if !h.active {
-			return nil, time.Time{}, facade4calendarius.ErrRecurringHappeningClosed
+			return nil, slot, facade4calendarius.ErrRecurringHappeningClosed
 		}
-		start, ok := referenceSlotStart(h.request, slot, date)
-		if !ok {
-			return nil, time.Time{}, facade4calendarius.ErrOccurrenceNotFound
-		}
-		return h, start, nil
+		return h, slot, nil
 	}
-	return nil, time.Time{}, facade4calendarius.ErrRecurringHappeningNotFound
+	return nil, calendariusmodels.RecurringWeeklySlot{}, facade4calendarius.ErrRecurringHappeningNotFound
 }
 
 func referenceSlotStart(request calendariusmodels.CreateRecurringHappeningRequest, slot calendariusmodels.RecurringWeeklySlot, date time.Time) (time.Time, bool) {
@@ -186,7 +198,16 @@ func (f *referenceRecurringFacade) GetRecurring(_ context.Context, spaceID, happ
 	}, nil
 }
 
-func (f *referenceRecurringFacade) SetExtensionData(context.Context, string, string, string, json.RawMessage) error {
+func (f *referenceRecurringFacade) SetExtensionData(_ context.Context, spaceID, happeningID, extensionID string, data json.RawMessage) error {
+	if err := calendariusmodels.ValidateRecurringSpaceID(spaceID); err != nil {
+		return err
+	}
+	if err := calendariusmodels.ValidateRecurringHappeningID(happeningID); err != nil {
+		return err
+	}
+	if strings.TrimSpace(extensionID) == "" || !json.Valid(data) {
+		return calendariusmodels.ErrInvalidRecurringRequest
+	}
 	return nil
 }
 

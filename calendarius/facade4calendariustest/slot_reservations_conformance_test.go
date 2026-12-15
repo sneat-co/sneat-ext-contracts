@@ -13,7 +13,7 @@ import (
 
 // referenceOccurrence identifies an occurrence's reservations; it lives at
 // day level, independent of the Happening.
-type referenceOccurrence struct{ happeningID, slotID, localDate string }
+type referenceOccurrence struct{ spaceID, happeningID, slotID, localDate string }
 
 // referenceRelease is a remembered release. A struct key, never a joined
 // string: a holder and a request ID could otherwise spell another pair.
@@ -57,15 +57,18 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	if err := reservation.Validate(); err != nil {
 		return none, err
 	}
-	h, _, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, reservation.RequestID)
-	if err != nil {
+	if err := f.authorize(userID, spaceID); err != nil {
 		return none, err
 	}
-	loc, _ := calendariusmodels.LoadRecurringTimeZone(h.request.TimeZone)
-	if err = reservation.ValidateLocalDay(localDate, loc); err != nil {
+	if err := validateOccurrenceDate(localDate); err != nil {
 		return none, err
 	}
-	key := referenceOccurrence{happeningID, slotID, localDate}
+	if _, _, err := f.openSlot(spaceID, happeningID, slotID); err != nil {
+		return none, err
+	}
+	// Replay and released identities come from what is stored, before the
+	// current schedule is consulted.
+	key := referenceOccurrence{spaceID, happeningID, slotID, localDate}
 	for _, existing := range f.reserved[key] {
 		if existing.Holder == reservation.Holder && existing.RequestID == reservation.RequestID {
 			if existing.SameHold(reservation) {
@@ -77,6 +80,14 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	if f.released[referenceRelease{key, reservation.Holder, reservation.RequestID}] {
 		return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationReleased}, nil
 	}
+	h, _, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, reservation.RequestID)
+	if err != nil {
+		return none, err
+	}
+	loc, _ := calendariusmodels.LoadRecurringTimeZone(h.request.TimeZone)
+	if err = reservation.ValidateLocalDay(localDate, loc); err != nil {
+		return none, err
+	}
 	if h.cancelled[slotID+"/"+localDate] {
 		return none, facade4calendarius.ErrOccurrenceCancelled
 	}
@@ -85,7 +96,7 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	}
 	onDay := 0
 	for occurrence, list := range f.reserved {
-		if occurrence.localDate == localDate {
+		if occurrence.spaceID == spaceID && occurrence.localDate == localDate {
 			onDay += len(list)
 		}
 	}
@@ -94,9 +105,9 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	}
 	// The reference checks every stored reservation, a superset of the five
 	// day records a provider must check.
-	for _, list := range f.reserved {
+	for occurrence, list := range f.reserved {
 		for _, existing := range list {
-			if reservation.Conflicts(existing) {
+			if occurrence.spaceID == spaceID && reservation.Conflicts(existing) {
 				return none, facade4calendarius.ErrSlotTaken
 			}
 		}
@@ -123,7 +134,7 @@ func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, us
 	if err := validateOccurrenceDate(localDate); err != nil {
 		return err
 	}
-	key := referenceOccurrence{happeningID, slotID, localDate}
+	key := referenceOccurrence{spaceID, happeningID, slotID, localDate}
 	kept := f.reserved[key][:0]
 	for _, existing := range f.reserved[key] {
 		if existing.Holder == holder && existing.RequestID == requestID {
@@ -148,7 +159,7 @@ func (f *referenceSlotReservations) ListSlotReservations(_ context.Context, spac
 	var result []calendariusmodels.OccurrenceSlotReservation
 	for occurrence, list := range f.reserved {
 		for _, r := range list {
-			if query.Matches(occurrence.happeningID, r) {
+			if occurrence.spaceID == spaceID && query.Matches(occurrence.happeningID, r) {
 				result = append(result, calendariusmodels.OccurrenceSlotReservation{
 					HappeningID: occurrence.happeningID, SlotID: occurrence.slotID, LocalDate: occurrence.localDate, Reservation: r,
 				})

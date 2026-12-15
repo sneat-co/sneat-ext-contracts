@@ -12,17 +12,25 @@ and `ListSlotReservations` (`SlotReservationQuery`, results
 `RecurringScheduleFacade` and `Occurrence` are unchanged, so existing
 implementations keep compiling. `calendariusmodels.SlotReservation` holds a
 Contactus contact (`Resource`) for a `Holder` that is a linkage reference
-(module, collection, itemID; 1..64 ASCII letters, digits or underscores each)
+(module, collection, itemID; 1..64 ASCII letters, digits or underscores each;
+each consumer defines how its own records map onto one)
 over a whole-minute interval on one local day, with `Validate`,
 `ValidateLocalDay`, `Overlaps`, `Conflicts`, `SameHold`,
 `SlotReservationConflict` and `CompareSlotReservations`. A reservation blocks
 its contact for other holders across every happening and slot on the day
 records for localDate-2..+2; a cancelled occurrence and a deleted contact take
-no new holds; a day stores at most `SlotReservationsPerDayMax` (200)
-reservations; a released request ID stays used. The conformance suite
-`RunSlotReservationsFacadeConformance` covers them and requires the
-`ConformanceReservationContactIDs` contacts and the deleted
-`ConformanceDeletedContactID` contact to be seeded; the recurring-schedule
+no new holds; a day record takes no new hold once it stores
+`SlotReservationsPerDayMax` (200) reservations or reaches
+`SlotReservationDayBytesMax` (512 KiB, which bounds accumulated release
+records too), while releases always succeed; a released request ID stays
+used. Replay and released answers come from the stored day record before the
+current schedule is checked, so a retry still answers after the series moves
+to another weekday or zone; only new holds need the date to be a current
+occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
+covers them and requires the `ConformanceReservationContactIDs` contacts and
+the deleted `ConformanceDeletedContactID` contact to be seeded, and a second
+Space `ConformanceSecondSpaceID` with the same member and active contacts
+(reservations never block or list across Spaces); the recurring-schedule
 suite needs no contacts.
 
 Behaviour changes for existing callers:
@@ -35,7 +43,10 @@ prefix `~` (`RecurringRequestIDReservedPrefix`); no known caller sends one
 cancel's or reschedule's request ID. The recurring-schedule conformance suite
 now requires a malformed space ID (`ValidateRecurringSpaceID`) to wrap
 `ErrInvalidRecurringRequest` and a blank user ID to be
-`ErrEventHappeningUnauthorized`, never a panic.
+`ErrEventHappeningUnauthorized`, never a panic. `SetExtensionData` now
+documents its validation: a malformed space or happening ID, a blank
+extension ID or invalid JSON wraps `ErrInvalidRecurringRequest` before
+anything is read or authorized, and the suite checks it.
 
 Only call `ReserveSlot` once every running sneat-go uses the
 calendarius/backend release that ships slot reservations; never roll sneat-go
