@@ -245,6 +245,9 @@ func TestSlotReservation_ValidateLocalDay(t *testing.T) {
 	if err := (SlotReservation{}).ValidateLocalDay("2026-12-21", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Errorf("zero reservation: error = %v, want ErrInvalidRecurringRequest", err)
 	}
+	if err := (SlotReservation{Minutes: 30}).ValidateLocalDay("0001-01-01", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("zero StartsAt on 0001-01-01: error = %v, want ErrInvalidRecurringRequest", err)
+	}
 	// An overnight slot's part after local midnight is not on its date.
 	overnight := validSlotReservation()
 	overnight.StartsAt, overnight.Minutes = time.Date(2026, time.December, 21, 23, 45, 0, 0, time.UTC), 30
@@ -484,12 +487,17 @@ func TestValidateRecurringSpaceAndHappeningIDs(t *testing.T) {
 	if err := ValidateRecurringSpaceID("space1"); err != nil {
 		t.Fatalf("valid space ID: %v", err)
 	}
-	if err := ValidateRecurringHappeningID("h1"); err != nil {
-		t.Fatalf("valid happening ID: %v", err)
+	for _, id := range []string{"h1", "_h_", "___", "h.1", "x__", strings.Repeat("h", RecurringHappeningIDMaxBytes)} {
+		if err := ValidateRecurringHappeningID(id); err != nil {
+			t.Errorf("valid happening ID %q: %v", id, err)
+		}
 	}
 	for _, err := range []error{
 		ValidateRecurringSpaceID(""), ValidateRecurringSpaceID("bad-space"),
 		ValidateRecurringHappeningID(""), ValidateRecurringHappeningID(" h1"), ValidateRecurringHappeningID("h/1"),
+		ValidateRecurringHappeningID("."), ValidateRecurringHappeningID(".."), ValidateRecurringHappeningID("__x__"),
+		ValidateRecurringHappeningID("____"), ValidateRecurringHappeningID("h\xff"), ValidateRecurringHappeningID("h\x00"),
+		ValidateRecurringHappeningID(strings.Repeat("h", RecurringHappeningIDMaxBytes+1)),
 	} {
 		if !errors.Is(err, ErrInvalidRecurringRequest) {
 			t.Errorf("error = %v, want ErrInvalidRecurringRequest", err)
@@ -505,7 +513,7 @@ func TestSlotReservationConflict_MatchesPairwise(t *testing.T) {
 		for i := range reservations {
 			v := validSlotReservation()
 			v.StartsAt = v.StartsAt.Add(time.Duration(random.IntN(120)) * time.Minute)
-			v.Minutes = 1 + random.IntN(60)
+			v.Minutes = random.IntN(61) - 1 // includes empty intervals, which conflict with nothing
 			v.Holder.ItemID = string(rune('a' + random.IntN(3)))
 			v.Resource.ItemID = []string{"c_ana", "c_bob"}[random.IntN(2)]
 			reservations[i] = v

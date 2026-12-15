@@ -6,7 +6,9 @@ Add slot reservations on occurrences of recurring happenings as a capability
 of their own. Go: `facade4calendarius.SlotReservationsFacade` with
 `ReserveSlot` (returns `calendariusmodels.SlotReservationMutation` with
 Disposition `acquired`, `replayed` or `released`), `ReleaseSlotReservation`
-and `ListSlotReservations` (`SlotReservationQuery`, results
+(returns `SlotReleaseMutation` with Disposition `removed`, `fenced` or
+`absent`: a release of a pair not held yet still records it, so a reserve
+still in flight holds nothing) and `ListSlotReservations` (`SlotReservationQuery`, results
 `OccurrenceSlotReservation`), and the sentinels `ErrSlotTaken`,
 `ErrOccurrenceCancelled` and `ErrDayReservationCapacity`.
 `RecurringScheduleFacade` and `Occurrence` are unchanged, so existing
@@ -23,16 +25,16 @@ contract change), with `Validate`,
 `SlotReservationConflict` and `CompareSlotReservations`. A reservation blocks
 its contact for other holders across every happening and slot on the day
 records for localDate-2..+2; a cancelled occurrence and a deleted contact take
-no new holds; a day record takes no new hold once it stores
-`SlotReservationsPerDayMax` (200) reservations or its Go JSON encoding
-reaches `SlotReservationDayBytesMax` (512 KiB, which bounds accumulated
-release records too; every provider uses that measure), while releases
-always succeed. Release finality is bounded: a released (holder,
+no new holds; a Space takes no new hold on a local date once it holds
+`SlotReservationsPerDayMax` (200) there, or once the provider's storage for
+that date reaches a size budget the provider defines, while releases always
+succeed. Holds live on the date's day record, which every member's calendar
+reads. Release finality is bounded: a released (holder,
 requestID) is recognised as released for at least the last 20
 (`RecurringRequestIDHistoryMin`) releases on that occurrence, so consumers
 must not retry a reserve after releasing it. Replay and released answers
-come from the occurrence's stored day record alone, read before any other
-record and before the Happening's state or the current schedule is checked,
+come from the occurrence's stored day record alone, answered before the
+Happening or any other record is read,
 so a retry still answers after the Happening is cancelled or deleted or the
 series moves to another weekday or zone; only new holds need an open
 Happening and a current occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
@@ -43,8 +45,12 @@ Space `ConformanceSecondSpaceID` with the same member and active contacts
 suite needs no contacts.
 
 Behaviour changes for existing callers:
-`ValidateRecurringRequestID` refuses request IDs starting with the reserved
-prefix `~` (`RecurringRequestIDReservedPrefix`); no known caller sends one
+`ValidateRecurringRequestID` refuses request IDs that are not valid UTF-8,
+contain control characters or surrounding whitespace, or start with the
+reserved prefix `~` (`RecurringRequestIDReservedPrefix`);
+`ValidateRecurringHappeningID` also refuses invalid UTF-8, control
+characters, IDs over 1500 bytes and Firestore's reserved IDs (`.`, `..`,
+`__…__`); no known caller sends one
 (request IDs reach the recurring-schedule facade only from CommittedMe's
 `cm-…` opIDs via sneat-go, and the Calendarius frontend generates none).
 `AppendRequestID` keeps the last 20 request IDs and, apart from them, the last
@@ -54,8 +60,10 @@ now requires a malformed space ID (`ValidateRecurringSpaceID`) to wrap
 `ErrInvalidRecurringRequest` and a blank user ID to be
 `ErrEventHappeningUnauthorized`, never a panic. `SetExtensionData` now
 documents its validation: a malformed space or happening ID, a blank
-extension ID or invalid JSON wraps `ErrInvalidRecurringRequest` before
-anything is read or authorized, and the suite checks it.
+extension ID or data that is not a JSON object
+(`ValidateRecurringExtensionData`; arrays and scalars did not read back as
+written) wraps `ErrInvalidRecurringRequest` before anything is read or
+authorized, and the suite checks it.
 
 Only call `ReserveSlot` once every running sneat-go uses the
 calendarius/backend release that ships slot reservations; never roll sneat-go
@@ -63,4 +71,5 @@ back below it while reservations exist, because an older AdjustSlot rewrites
 the day record and drops them. Reservations are stored on calendar day
 records that every member of the Space can read. TypeScript:
 `ISlotAdjustment.reservations` (`ISlotReservation`, `ISlotReservationResource`,
-`ISlotReservationHolder`) on calendar day records.
+`ISlotReservationHolder`) and `ISlotAdjustment.requestIDs` on calendar day
+records.

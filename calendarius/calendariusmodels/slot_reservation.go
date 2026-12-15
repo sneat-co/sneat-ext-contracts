@@ -21,43 +21,20 @@ const (
 	// SlotReservationRequestIDMaxBytes bounds a reservation's request ID,
 	// below RecurringRequestIDMaxBytes so a day's reservations stay small.
 	SlotReservationRequestIDMaxBytes = 100
-	// SlotReservationsPerDayMax caps the reservations stored on one calendar
-	// day record of a Space (all happenings and slots of that local date).
-	// SlotReservationDayBytesMax bounds the record itself: see there for the
-	// budget.
+	// SlotReservationsPerDayMax caps the reservations of one Space on one
+	// local date: all happenings and slots of that date together, stored on
+	// the Space's calendar day record. A provider also refuses new holds once
+	// the record reaches a storage budget of its own, chosen so that releases
+	// and ordinary calendar writes always still fit
+	// (facade4calendarius.ErrDayReservationCapacity).
+	//
+	// Consequences for consumers: one Space holds at most 200 intervals per
+	// local date across every consumer and happening, so a consumer that
+	// needs more must spread its holds over more Spaces; and the holds are
+	// part of the day record every member's calendar reads (Calendarius'
+	// calendar UI watches it), so each hold adds to what every member
+	// downloads for that date.
 	SlotReservationsPerDayMax = 200
-	// SlotReservationDayBytesMax is the size of a calendar day record at or
-	// above which a provider takes no new reservation on it
-	// (ErrDayReservationCapacity). Releases and ordinary calendar writes are
-	// not limited by it.
-	//
-	// Measure: the byte length of the day record encoded with Go's
-	// encoding/json (json.Marshal of the stored record). Every provider uses
-	// this same measure, so providers agree on when a day is full. It differs
-	// from the stored size: JSON escaping can make a string several times
-	// longer (e.g. "&" encodes as "\u0026"), which only makes a day full
-	// sooner.
-	//
-	// Budget, in Firestore's document size accounting (a string is its UTF-8
-	// length + 1, a field name too, a number or timestamp 8; a document is at
-	// most 1 MiB): a reservation at the limits is about 17 (startsAt) + 16
-	// (minutes) + 118 (resource) + 227 (holder) + 111 (requestID) = 489
-	// bytes, so SlotReservationsPerDayMax of them take about 98 KB. A release
-	// record at the limits is about 305 bytes, and an occurrence keeps at
-	// most 20 of them (about 6.1 KB) besides 20 request IDs of up to 201
-	// bytes (about 4 KB). Nothing bounds how many occurrences a day record
-	// carries, so release records alone could fill it: one active hold at a
-	// time, 20 releases on each of 175 occurrences are over 1 MiB. Counting
-	// active reservations is therefore not enough, and a provider budgets the
-	// whole record: below 512 KiB (JSON) it may take a hold, which adds at
-	// most one reservation (about 0.5 KB). Quoting, field names and
-	// timestamps make the JSON form of this record longer than its stored
-	// form (only small integers encode shorter), so the stored document stays
-	// well under 1 MiB. Releasing every outstanding hold never
-	// grows the record (a release record is smaller than the reservation it
-	// replaces), so the other half of the document stays for the day's
-	// ordinary cancellations, changes and their histories.
-	SlotReservationDayBytesMax = 512 << 10
 )
 
 // SlotReservation holds the half-open interval [StartsAt, StartsAt+Minutes)
@@ -119,9 +96,10 @@ func (v SlotReservation) End() time.Time {
 }
 
 // Overlaps reports whether the half-open intervals of v and other intersect;
-// adjacent intervals do not overlap.
+// adjacent intervals do not overlap, and an empty interval (Minutes <= 0)
+// overlaps nothing.
 func (v SlotReservation) Overlaps(other SlotReservation) bool {
-	return v.StartsAt.Before(other.End()) && other.StartsAt.Before(v.End())
+	return v.Minutes > 0 && other.Minutes > 0 && v.StartsAt.Before(other.End()) && other.StartsAt.Before(v.End())
 }
 
 // Conflicts reports whether other blocks v: another holder's reservation of
@@ -136,11 +114,14 @@ func (v SlotReservation) Conflicts(other SlotReservation) bool {
 // conflict is found, reservations of different holders do not overlap, so
 // another holder's reservation that ends after r starts is that latest one:
 // any other ended before the latest started. A holder overlapping only its
-// own reservations is no conflict.
+// own reservations is no conflict, and neither is an empty interval
+// (Minutes <= 0), which overlaps nothing.
 func SlotReservationConflict(reservations []SlotReservation) (a, b SlotReservation, found bool) {
 	byResource := make(map[coretypes.ItemRef][]SlotReservation)
 	for _, r := range reservations {
-		byResource[r.Resource] = append(byResource[r.Resource], r)
+		if r.Minutes > 0 {
+			byResource[r.Resource] = append(byResource[r.Resource], r)
+		}
 	}
 	for _, group := range byResource {
 		slices.SortFunc(group, func(x, y SlotReservation) int { return x.StartsAt.Compare(y.StartsAt) })
@@ -205,8 +186,8 @@ const localDayWalkExtraSteps = 8
 // when the clock changes (e.g. a rollback across midnight). Every error wraps
 // ErrInvalidRecurringRequest, including a nil loc.
 //
-// It checks Minutes itself (1..RecurringDurationMaxMinutes), so an empty
-// interval is never on every date. Because the whole interval must be on
+// It checks Minutes itself (1..RecurringDurationMaxMinutes) and refuses a
+// zero StartsAt, so an empty or unset interval is never on a date. Because the whole interval must be on
 // localDate, the part of an overnight slot after local midnight and an
 // occurrence rescheduled to another date are refused.
 func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) error {
@@ -215,6 +196,9 @@ func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) 
 	}
 	if v.Minutes <= 0 || v.Minutes > RecurringDurationMaxMinutes {
 		return invalidRecurring("reservation minutes must be 1..%d", RecurringDurationMaxMinutes)
+	}
+	if v.StartsAt.IsZero() {
+		return invalidRecurring("reservation startsAt is required")
 	}
 	day, err := time.Parse(time.DateOnly, localDate)
 	if err != nil {
@@ -374,6 +358,28 @@ const (
 // SlotReservationMutation is the result of ReserveSlot.
 type SlotReservationMutation struct {
 	Disposition SlotReservationDisposition
+}
+
+// SlotReleaseDisposition is what ReleaseSlotReservation did.
+type SlotReleaseDisposition string
+
+const (
+	// SlotReleaseRemoved: the reservation was held and is now released.
+	SlotReleaseRemoved SlotReleaseDisposition = "removed"
+	// SlotReleaseFenced: nothing was held under (Holder, RequestID); the
+	// pair is now remembered as released (or already was), so a ReserveSlot
+	// of it that has not committed yet holds nothing and answers
+	// SlotReservationReleased.
+	SlotReleaseFenced SlotReleaseDisposition = "fenced"
+	// SlotReleaseAbsent: nothing was held and the Happening, or its slot,
+	// does not exist, so nothing can be held under the pair and nothing was
+	// recorded.
+	SlotReleaseAbsent SlotReleaseDisposition = "absent"
+)
+
+// SlotReleaseMutation is the result of ReleaseSlotReservation.
+type SlotReleaseMutation struct {
+	Disposition SlotReleaseDisposition
 }
 
 // SlotReservationListMaxRange bounds the [From, To) range of one

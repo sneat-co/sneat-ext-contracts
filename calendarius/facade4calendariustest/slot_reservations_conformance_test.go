@@ -120,27 +120,30 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationAcquired}, nil
 }
 
-func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID string) error {
+func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID string) (calendariusmodels.SlotReleaseMutation, error) {
+	var none calendariusmodels.SlotReleaseMutation
 	if err := f.validateWrite(userID, spaceID, happeningID, slotID, localDate); err != nil {
-		return err
+		return none, err
 	}
 	if err := f.authorize(userID, spaceID); err != nil {
-		return err
+		return none, err
 	}
 	if err := calendariusmodels.ValidateSlotReservationHolder(holder); err != nil {
-		return err
+		return none, err
 	}
 	if err := calendariusmodels.ValidateSlotReservationRequestID(requestID); err != nil {
-		return err
+		return none, err
 	}
 	if err := validateOccurrenceDate(localDate); err != nil {
-		return err
+		return none, err
 	}
 	key := referenceOccurrence{spaceID, happeningID, slotID, localDate}
+	release := referenceRelease{key, holder, requestID}
+	disposition := calendariusmodels.SlotReleaseFenced
 	kept := f.reserved[key][:0]
 	for _, existing := range f.reserved[key] {
 		if existing.Holder == holder && existing.RequestID == requestID {
-			f.released[referenceRelease{key, holder, requestID}] = true
+			disposition = calendariusmodels.SlotReleaseRemoved
 			continue
 		}
 		kept = append(kept, existing)
@@ -148,7 +151,11 @@ func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, us
 	if f.reserved[key] = kept; len(kept) == 0 {
 		delete(f.reserved, key)
 	}
-	return nil
+	if h := f.happenings[happeningID]; disposition == calendariusmodels.SlotReleaseFenced && (h == nil || h.spaceID != spaceID || !h.hasSlot(slotID)) {
+		return calendariusmodels.SlotReleaseMutation{Disposition: calendariusmodels.SlotReleaseAbsent}, nil
+	}
+	f.released[release] = true
+	return calendariusmodels.SlotReleaseMutation{Disposition: disposition}, nil
 }
 
 func (f *referenceSlotReservations) ListSlotReservations(_ context.Context, spaceID string, query calendariusmodels.SlotReservationQuery) ([]calendariusmodels.OccurrenceSlotReservation, error) {

@@ -88,6 +88,16 @@ func (f *referenceRecurringFacade) occurrence(userID, spaceID, happeningID, slot
 	return h, start, nil
 }
 
+// hasSlot reports whether the Happening has slot slotID.
+func (h *referenceRecurring) hasSlot(slotID string) bool {
+	for i := range h.request.Slots {
+		if h.request.SlotID(i) == slotID {
+			return true
+		}
+	}
+	return false
+}
+
 // openSlot finds slotID of an open Happening of spaceID, whatever its
 // schedule says about any date.
 func (f *referenceRecurringFacade) openSlot(spaceID, happeningID, slotID string) (*referenceRecurring, calendariusmodels.RecurringWeeklySlot, error) {
@@ -205,8 +215,11 @@ func (f *referenceRecurringFacade) SetExtensionData(_ context.Context, spaceID, 
 	if err := calendariusmodels.ValidateRecurringHappeningID(happeningID); err != nil {
 		return err
 	}
-	if strings.TrimSpace(extensionID) == "" || !json.Valid(data) {
+	if strings.TrimSpace(extensionID) == "" {
 		return calendariusmodels.ErrInvalidRecurringRequest
+	}
+	if err := calendariusmodels.ValidateRecurringExtensionData(data); err != nil {
+		return err
 	}
 	return nil
 }

@@ -22,8 +22,11 @@ type RecurringHappeningsFacade interface {
 	// returned before anything is read or authorized: a malformed spaceID
 	// (calendariusmodels.ValidateRecurringSpaceID) or happeningID
 	// (calendariusmodels.ValidateRecurringHappeningID), a blank extensionID,
-	// or data that is not valid JSON. A provider may refuse an extensionID
-	// it reserves with an error of its own.
+	// or data that is not a JSON object
+	// (calendariusmodels.ValidateRecurringExtensionData: an array, string,
+	// number, boolean or null is refused, so GetRecurring returns exactly
+	// what was written). A provider may refuse an extensionID it reserves
+	// with an error of its own.
 	SetExtensionData(ctx context.Context, spaceID, happeningID, extensionID string, data json.RawMessage) error
 	// ExpandOccurrences returns the occurrences whose effective start is in
 	// [from, to), ordered by effective start then slot ID. Each slot is

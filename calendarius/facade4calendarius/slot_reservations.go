@@ -17,12 +17,12 @@ var (
 	// cancelled occurrence (cancelled on its own, by any representation the
 	// provider keeps). Holds made before the cancellation stay until released.
 	ErrOccurrenceCancelled = errors.New("occurrence is cancelled")
-	// ErrDayReservationCapacity is returned for a new hold when the
-	// occurrence's calendar day record already stores
-	// calendariusmodels.SlotReservationsPerDayMax reservations or its Go JSON
-	// encoding is at least calendariusmodels.SlotReservationDayBytesMax
-	// bytes.
-	// Releases are never refused for capacity.
+	// ErrDayReservationCapacity is returned for a new hold when the Space
+	// already holds calendariusmodels.SlotReservationsPerDayMax reservations
+	// on the occurrence's local date, or the provider's storage for that
+	// date has reached a size budget the provider defines (it must leave
+	// room for releasing every outstanding hold and for ordinary calendar
+	// writes). Releases are never refused for capacity.
 	ErrDayReservationCapacity = errors.New("calendar day reservation capacity reached")
 )
 
@@ -93,13 +93,19 @@ type SlotReservationsFacade interface {
 	//     overlapping reservation of the same Resource returns ErrSlotTaken.
 	//     Otherwise the hold is stored and Disposition is acquired.
 	//
-	// Steps 1 and 2 depend only on localDate's stored day record (a provider
-	// reads it before any other day record or the contact, and answers
-	// whatever the Happening's state), so a retry of a hold whose response was lost still
-	// answers replayed or released after the Happening was cancelled or
-	// deleted, or the series changed (another weekday, time or zone, or the
-	// slot was removed), and an unreadable neighbouring record does not stop
-	// it; a new hold in any of those cases is refused.
+	// Steps 1 and 2 depend only on localDate's stored day record: a provider
+	// answers them before it reads the Happening, any other day record or
+	// the contact, so neither the Happening's state nor an unreadable
+	// Happening or neighbouring record stops them. A retry of a hold whose
+	// response was lost therefore still answers replayed or released after
+	// the Happening was cancelled or deleted, or the series changed (another
+	// weekday, time or zone, or the slot was removed). A new request is
+	// evaluated by step 3 against the Happening and schedule as they are
+	// now, and refused when that evaluation fails: e.g. after the Happening
+	// closed, the slot was removed or the series left localDate. A new hold
+	// on an occurrence that still exists but moved to another time is
+	// accepted, since a reservation need not lie inside the occurrence's
+	// window.
 	//
 	// Blocking is per resource: another holder's overlapping reservation of
 	// the same Resource on ANY happening and slot stored on the Space's day
@@ -124,18 +130,24 @@ type SlotReservationsFacade interface {
 
 	// ReleaseSlotReservation removes holder's reservation made under
 	// requestID from the occurrence (slotID, localDate) and remembers the pair
-	// (see ReserveSlot). Releasing a reservation that does not exist is a
-	// no-op. It reads the day record directly, so it works on a closed or
-	// deleted Happening, on a cancelled occurrence, on a deleted contact and
-	// on a slot or date that is no longer an occurrence: a holder can always
-	// let go. Deleting a Happening does not remove its reservations; they
-	// keep blocking their resources until released.
+	// as released (see ReserveSlot); Disposition is removed. When nothing is
+	// held under the pair it still remembers it, so a ReserveSlot of the pair
+	// that has not committed yet (e.g. one the caller gave up waiting for)
+	// holds nothing and answers released; Disposition is fenced. Only when
+	// the Happening or its slot does not exist, so nothing can be held, is
+	// nothing recorded; Disposition is absent. Repeating a release is safe.
+	//
+	// It works on a closed or deleted Happening, on a cancelled occurrence,
+	// on a deleted contact and on a slot or date that is no longer an
+	// occurrence: a holder can always let go. Deleting a Happening does not
+	// remove its reservations; they keep blocking their resources until
+	// released.
 	ReleaseSlotReservation(
 		ctx context.Context,
 		userID, spaceID, happeningID, slotID, localDate string,
 		holder coretypes.ItemRef,
 		requestID string,
-	) error
+	) (calendariusmodels.SlotReleaseMutation, error)
 
 	// ListSlotReservations lists the Space's reservations that match query
 	// (calendariusmodels.SlotReservationQuery), ordered by

@@ -142,6 +142,16 @@ func TestRecurringValidators(t *testing.T) {
 	if err := ValidateRecurringRequestID(strings.Repeat("x", RecurringRequestIDMaxBytes+1)); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Fatalf("long request ID: %v", err)
 	}
+	for _, requestID := range []string{"r\xff", "r\x00", "r\n1", " r1", "r1 ", "\u00a0r1"} {
+		if err := ValidateRecurringRequestID(requestID); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("ValidateRecurringRequestID(%q) = %v, want ErrInvalidRecurringRequest", requestID, err)
+		}
+	}
+	for _, requestID := range []string{"cm-op-1", "r 1", "заказ-1", "rs123@2026-10-22T17:00:00Z"} {
+		if err := ValidateRecurringRequestID(requestID); err != nil {
+			t.Errorf("ValidateRecurringRequestID(%q) = %v", requestID, err)
+		}
+	}
 	if err := ValidateRecurringParticipants(nil); err != nil {
 		t.Fatalf("empty participants: %v", err)
 	}

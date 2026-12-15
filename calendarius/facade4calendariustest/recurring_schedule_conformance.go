@@ -336,6 +336,9 @@ func RunRecurringScheduleFacadeConformance(
 			"no extension":        {space, id, "", valid},
 			"blank extension":     {space, id, "  ", valid},
 			"invalid JSON":        {space, id, "consumer", json.RawMessage(`{"v":`)},
+			"numeric array":       {space, id, "consumer", json.RawMessage(`[123,125]`)},
+			"string":              {space, id, "consumer", json.RawMessage(`"{}"`)},
+			"null":                {space, id, "consumer", json.RawMessage(`null`)},
 		} {
 			func() {
 				defer func() {

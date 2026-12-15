@@ -95,6 +95,12 @@ func RunSlotReservationsFacadeConformance(
 			t.Fatalf("ReserveSlot(%s/%s) = (%q, %v), want %q", r.Holder.ItemID, r.RequestID, got, err, want)
 		}
 	}
+	mustRelease := func(t *testing.T, facade SlotReservationsConformanceFacade, happeningID string, h coretypes.ItemRef, requestID string, want calendariusmodels.SlotReleaseDisposition) {
+		t.Helper()
+		if result, err := facade.ReleaseSlotReservation(ctx, user, space, happeningID, "0", date, h, requestID); err != nil || result.Disposition != want {
+			t.Fatalf("ReleaseSlotReservation(%s/%s) = (%+v, %v), want %q", h.ItemID, requestID, result, err, want)
+		}
+	}
 	// list lists the reservations of 2026-10-20 .. 2026-10-26 (UTC).
 	list := func(t *testing.T, facade SlotReservationsConformanceFacade, query calendariusmodels.SlotReservationQuery) []calendariusmodels.OccurrenceSlotReservation {
 		t.Helper()
@@ -203,7 +209,7 @@ func RunSlotReservationsFacadeConformance(
 		hyphenated.Holder = coretypes.ItemRef{ExtID: "chess-raiders", Collection: "sessions", ItemID: "cm-personal-a1b2c3d4e5f60708"}
 		mustReserve(t, facade, id, hyphenated, calendariusmodels.SlotReservationAcquired)
 		mustReserve(t, facade, id, hyphenated, calendariusmodels.SlotReservationReplayed)
-		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, hyphenated.Holder, hyphenated.RequestID); err != nil {
+		if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, hyphenated.Holder, hyphenated.RequestID); err != nil {
 			t.Fatalf("ReleaseSlotReservation(hyphenated) error = %v", err)
 		}
 		mustReserve(t, facade, id, hyphenated, calendariusmodels.SlotReservationReleased)
@@ -227,7 +233,7 @@ func RunSlotReservationsFacadeConformance(
 				held, released := reservation(18, 0, 30, "a", "a1"), reservation(19, 0, 30, "b", "b1")
 				mustReserve(t, facade, id, held, calendariusmodels.SlotReservationAcquired)
 				mustReserve(t, facade, id, released, calendariusmodels.SlotReservationAcquired)
-				if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
+				if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
 					t.Fatalf("ReleaseSlotReservation() error = %v", err)
 				}
 				if err := c.close(facade, id); err != nil {
@@ -240,12 +246,21 @@ func RunSlotReservationsFacadeConformance(
 				if got, err := reserve(facade, id, reservation(20, 0, 30, "c", "c1")); !errors.Is(err, c.newErr) || got != "" {
 					t.Fatalf("ReserveSlot(new) = (%q, %v), want %v", got, err, c.newErr)
 				}
+				// The hold is still listed and still blocks its resource on
+				// another Happening.
+				if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); fmt.Sprint(requestIDs(got)) != "[a1]" || got[0].HappeningID != id {
+					t.Fatalf("listed after closing = %+v", got)
+				}
+				another := create(t, facade, ConformanceRecurringRequest("create-retry-closed-other"))
+				if got, err := reserve(facade, another, reservation(18, 15, 30, "d", "d1")); !errors.Is(err, facade4calendarius.ErrSlotTaken) || got != "" {
+					t.Fatalf("ReserveSlot(another happening) = (%q, %v), want ErrSlotTaken", got, err)
+				}
 				changed := held
 				changed.Minutes = 45
 				if got, err := reserve(facade, id, changed); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) || got != "" {
 					t.Fatalf("ReserveSlot(changed) = (%q, %v), want ErrRequestIDConflict", got, err)
 				}
-				if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, held.Holder, held.RequestID); err != nil {
+				if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, held.Holder, held.RequestID); err != nil {
 					t.Fatalf("ReleaseSlotReservation(after close) error = %v", err)
 				}
 				mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReleased)
@@ -304,6 +319,19 @@ func RunSlotReservationsFacadeConformance(
 		auckland.Slots[0].Start = "06:00"
 		nz := create(t, facade, auckland)
 
+		// The later day record first: Auckland's Friday blocks Dublin's
+		// Thursday.
+		early := reservation(18, 0, 30, "e", "e1")
+		if result, err := facade.ReserveSlot(ctx, user, space, nz, "0", "2026-10-23", early); err != nil || result.Disposition != calendariusmodels.SlotReservationAcquired {
+			t.Fatalf("ReserveSlot(Auckland first) = (%+v, %v)", result, err)
+		}
+		if got, err := reserve(facade, first, reservation(18, 0, 30, "a", "a0")); !errors.Is(err, facade4calendarius.ErrSlotTaken) || got != "" {
+			t.Fatalf("ReserveSlot(Dublin after Auckland) = (%q, %v), want ErrSlotTaken", got, err)
+		}
+		if _, err := facade.ReleaseSlotReservation(ctx, user, space, nz, "0", "2026-10-23", early.Holder, early.RequestID); err != nil {
+			t.Fatalf("ReleaseSlotReservation(Auckland) error = %v", err)
+		}
+
 		mustReserve(t, facade, first, reservation(18, 0, 30, "a", "a1"), calendariusmodels.SlotReservationAcquired)
 		inAuckland := reservation(18, 0, 30, "b", "b1")
 		for name, c := range map[string]struct {
@@ -359,7 +387,7 @@ func RunSlotReservationsFacadeConformance(
 		}
 		// A release named in one Space leaves the other Space's hold, even
 		// with the other Space's happening ID.
-		if err := facade.ReleaseSlotReservation(ctx, user, other, here, "0", date, mine.Holder, mine.RequestID); err != nil {
+		if _, err := facade.ReleaseSlotReservation(ctx, user, other, here, "0", date, mine.Holder, mine.RequestID); err != nil {
 			t.Fatalf("ReleaseSlotReservation(%s) error = %v", other, err)
 		}
 		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); fmt.Sprint(requestIDs(got)) != "[a1]" || got[0].HappeningID != here {
@@ -393,6 +421,17 @@ func RunSlotReservationsFacadeConformance(
 				Resource: ConformanceReservationResource, Holder: holder(holderID), RequestID: "r1",
 			}
 		}
+		// East first: the later, western date is blocked too.
+		if result, err := facade.ReserveSlot(ctx, user, space, east, "0", "2026-12-22", hold("e")); err != nil || result.Disposition != calendariusmodels.SlotReservationAcquired {
+			t.Fatalf("ReserveSlot(Kiritimati first) = (%+v, %v)", result, err)
+		}
+		if result, err := facade.ReserveSlot(ctx, user, space, west, "0", "2026-12-20", hold("w")); !errors.Is(err, facade4calendarius.ErrSlotTaken) || result.Disposition != "" {
+			t.Fatalf("ReserveSlot(Pago Pago after Kiritimati) error = %v, want ErrSlotTaken", err)
+		}
+		if _, err := facade.ReleaseSlotReservation(ctx, user, space, east, "0", "2026-12-22", holder("e"), "r1"); err != nil {
+			t.Fatalf("ReleaseSlotReservation(Kiritimati) error = %v", err)
+		}
+		// West first.
 		if _, err := facade.ReserveSlot(ctx, user, space, west, "0", "2026-12-20", hold("a")); err != nil {
 			t.Fatalf("ReserveSlot(Pago Pago) error = %v", err)
 		}
@@ -415,29 +454,41 @@ func RunSlotReservationsFacadeConformance(
 		if got, err := reserve(facade, id, b1); !errors.Is(err, facade4calendarius.ErrSlotTaken) || got != "" {
 			t.Fatalf("ReserveSlot(taken) error = %v", err)
 		}
-		// Another holder's or another request's release leaves it in place.
-		for _, other := range []struct {
-			holder    coretypes.ItemRef
-			requestID string
-		}{{holder("b"), "a1"}, {holder("a"), "a9"}} {
-			if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, other.holder, other.requestID); err != nil {
-				t.Fatalf("ReleaseSlotReservation(%v) error = %v", other, err)
-			}
-		}
+		// Another holder's or another request's release leaves it in place
+		// (and fences that other pair).
+		mustRelease(t, facade, id, holder("b"), "a1", calendariusmodels.SlotReleaseFenced)
+		mustRelease(t, facade, id, holder("a"), "a9", calendariusmodels.SlotReleaseFenced)
 		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 1 {
 			t.Fatalf("after foreign releases = %+v", got)
 		}
-		for range 2 { // releasing again is a no-op
-			if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, a1.Holder, "a1"); err != nil {
-				t.Fatalf("ReleaseSlotReservation() error = %v", err)
-			}
-		}
+		mustRelease(t, facade, id, a1.Holder, "a1", calendariusmodels.SlotReleaseRemoved)
+		mustRelease(t, facade, id, a1.Holder, "a1", calendariusmodels.SlotReleaseFenced) // releasing again changes nothing
 		// A late retry of the released reservation holds nothing, and says so.
 		mustReserve(t, facade, id, a1, calendariusmodels.SlotReservationReleased)
 		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 0 {
 			t.Fatalf("after release and late retry = %+v", got)
 		}
 		mustReserve(t, facade, id, b1, calendariusmodels.SlotReservationAcquired)
+	})
+
+	t.Run("ReleaseBeforeTheReserveCommitsFencesIt", func(t *testing.T) {
+		facade := newFacade(t)
+		id := create(t, facade, ConformanceRecurringRequest("create-fence"))
+		// A caller gave up on ReserveSlot(c, c1) and released it before the
+		// reserve committed: the late reserve holds nothing.
+		c1 := reservation(18, 0, 30, "c", "c1")
+		mustRelease(t, facade, id, c1.Holder, c1.RequestID, calendariusmodels.SlotReleaseFenced)
+		mustReserve(t, facade, id, c1, calendariusmodels.SlotReservationReleased)
+		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 0 {
+			t.Fatalf("a fenced reserve holds %+v", got)
+		}
+		mustReserve(t, facade, id, reservation(18, 0, 30, "d", "d1"), calendariusmodels.SlotReservationAcquired)
+		// Without a Happening or slot nothing can be held, and nothing is
+		// recorded.
+		mustRelease(t, facade, "missing", c1.Holder, c1.RequestID, calendariusmodels.SlotReleaseAbsent)
+		if result, err := facade.ReleaseSlotReservation(ctx, user, space, id, "9", date, c1.Holder, c1.RequestID); err != nil || result.Disposition != calendariusmodels.SlotReleaseAbsent {
+			t.Fatalf("ReleaseSlotReservation(unknown slot) = (%+v, %v), want absent", result, err)
+		}
 	})
 
 	t.Run("CancelledOccurrenceRefusesNewHoldsOnly", func(t *testing.T) {
@@ -459,6 +510,10 @@ func RunSlotReservationsFacadeConformance(
 		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); fmt.Sprint(requestIDs(got)) != "[a1]" {
 			t.Fatalf("listed on a cancelled occurrence = %+v", got)
 		}
+		another := create(t, facade, ConformanceRecurringRequest("create-cancelled-other"))
+		if got, err := reserve(facade, another, reservation(18, 15, 30, "d", "d1")); !errors.Is(err, facade4calendarius.ErrSlotTaken) || got != "" {
+			t.Fatalf("a hold on a cancelled occurrence must block another happening: (%q, %v)", got, err)
+		}
 		// A reschedule reinstates the occurrence: it takes new holds again.
 		if err := facade.RescheduleOccurrence(ctx, user, space, id, "0", date, a1.StartsAt.Add(time.Hour), "reinstate"); err != nil {
 			t.Fatalf("RescheduleOccurrence() error = %v", err)
@@ -476,7 +531,7 @@ func RunSlotReservationsFacadeConformance(
 			t.Fatalf("listed on a closed happening = %+v", got)
 		}
 		for _, r := range []calendariusmodels.SlotReservation{a1, reservation(19, 0, 30, "b", "b1")} {
-			if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
+			if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
 				t.Fatalf("ReleaseSlotReservation(closed) error = %v", err)
 			}
 		}
@@ -498,7 +553,7 @@ func RunSlotReservationsFacadeConformance(
 		for i := range calendariusmodels.RecurringRequestIDHistoryMin {
 			r := reservation(10, 0, 30, "s", fmt.Sprintf("h%d", i))
 			mustReserve(t, facade, id, r, calendariusmodels.SlotReservationAcquired)
-			if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
+			if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
 				t.Fatalf("ReleaseSlotReservation(%s) error = %v", r.RequestID, err)
 			}
 		}
@@ -513,6 +568,16 @@ func RunSlotReservationsFacadeConformance(
 			t.Fatalf("after releases and a C1 retry = (%+v, %v)", occurrences, err)
 		}
 		mustReserve(t, facade, id, reservation(10, 0, 30, "s", "h0"), calendariusmodels.SlotReservationReleased)
+		// Nor do ordinary request IDs evict release records: after as many
+		// occurrence edits, every release is still remembered.
+		for i := range calendariusmodels.RecurringRequestIDHistoryMin {
+			if err := facade.RescheduleOccurrence(ctx, user, space, id, "0", date, reinstated.Add(time.Duration(i+1)*time.Minute), fmt.Sprintf("E%d", i)); err != nil {
+				t.Fatalf("RescheduleOccurrence(E%d) error = %v", i, err)
+			}
+		}
+		for i := range calendariusmodels.RecurringRequestIDHistoryMin {
+			mustReserve(t, facade, id, reservation(10, 0, 30, "s", fmt.Sprintf("h%d", i)), calendariusmodels.SlotReservationReleased)
+		}
 
 		// Release finality is bounded: after a 21st release the last 20 are
 		// still recognised, and the first may be either still released or
@@ -520,7 +585,7 @@ func RunSlotReservationsFacadeConformance(
 		last := calendariusmodels.RecurringRequestIDHistoryMin
 		r := reservation(10, 0, 30, "s", fmt.Sprintf("h%d", last))
 		mustReserve(t, facade, id, r, calendariusmodels.SlotReservationAcquired)
-		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
+		if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
 			t.Fatalf("ReleaseSlotReservation(%s) error = %v", r.RequestID, err)
 		}
 		for i := 1; i <= last; i++ {
@@ -544,7 +609,7 @@ func RunSlotReservationsFacadeConformance(
 		} {
 			released := reservation(10+i, 0, 30, pair[0][0], pair[0][1])
 			mustReserve(t, facade, id, released, calendariusmodels.SlotReservationAcquired)
-			if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
+			if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
 				t.Fatalf("ReleaseSlotReservation(%v) error = %v", pair[0], err)
 			}
 			mustReserve(t, facade, id, reservation(10+i, 0, 30, pair[1][0], pair[1][1]), calendariusmodels.SlotReservationAcquired)
@@ -563,7 +628,7 @@ func RunSlotReservationsFacadeConformance(
 			t.Fatalf("ReserveSlot(over capacity) error = %v", err)
 		}
 		mustReserve(t, facade, id, reservation(18, 0, 30, "a", "r0"), calendariusmodels.SlotReservationReplayed)
-		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, holder("a"), "r0"); err != nil {
+		if _, err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, holder("a"), "r0"); err != nil {
 			t.Fatalf("ReleaseSlotReservation() error = %v", err)
 		}
 		mustReserve(t, facade, id, over, calendariusmodels.SlotReservationAcquired)
@@ -610,6 +675,10 @@ func RunSlotReservationsFacadeConformance(
 		ok := reservation(18, 0, 30, "a", "r1")
 		notThursday := ok
 		notThursday.StartsAt = notThursday.StartsAt.AddDate(0, 0, 1)
+		withRequestID := func(r calendariusmodels.SlotReservation, requestID string) calendariusmodels.SlotReservation {
+			r.RequestID = requestID
+			return r
+		}
 		reserveAs := func(userID, spaceID, happeningID, slotID, localDate string, r calendariusmodels.SlotReservation) func() (calendariusmodels.SlotReservationDisposition, error) {
 			return func() (calendariusmodels.SlotReservationDisposition, error) {
 				result, err := facade.ReserveSlot(ctx, userID, spaceID, happeningID, slotID, localDate, r)
@@ -618,7 +687,11 @@ func RunSlotReservationsFacadeConformance(
 		}
 		release := func(userID, spaceID, happeningID, slotID, localDate string, h coretypes.ItemRef, requestID string) func() (calendariusmodels.SlotReservationDisposition, error) {
 			return func() (calendariusmodels.SlotReservationDisposition, error) {
-				return "", facade.ReleaseSlotReservation(ctx, userID, spaceID, happeningID, slotID, localDate, h, requestID)
+				result, err := facade.ReleaseSlotReservation(ctx, userID, spaceID, happeningID, slotID, localDate, h, requestID)
+				if result.Disposition == calendariusmodels.SlotReleaseAbsent {
+					return "", err // the one release here that succeeds holds and records nothing
+				}
+				return calendariusmodels.SlotReservationDisposition(result.Disposition), err
 			}
 		}
 		for name, c := range map[string]struct {
@@ -636,6 +709,11 @@ func RunSlotReservationsFacadeConformance(
 			"blank user":                {reserveAs("", space, id, "0", date, ok), facade4calendarius.ErrEventHappeningUnauthorized},
 			"whitespace user":           {reserveAs("  ", space, id, "0", date, ok), facade4calendarius.ErrEventHappeningUnauthorized},
 			"release unknown happening": {release(user, space, "missing", "0", date, holder("a"), "r1"), nil},
+			"bad UTF-8 request ID":      {reserveAs(user, space, id, "0", date, withRequestID(ok, "r\xff")), calendariusmodels.ErrInvalidRecurringRequest},
+			"control in request ID":     {reserveAs(user, space, id, "0", date, withRequestID(ok, "r\x00")), calendariusmodels.ErrInvalidRecurringRequest},
+			"spaced request ID":         {reserveAs(user, space, id, "0", date, withRequestID(ok, " r1")), calendariusmodels.ErrInvalidRecurringRequest},
+			"reserved happening ID":     {reserveAs(user, space, "..", "0", date, ok), calendariusmodels.ErrInvalidRecurringRequest},
+			"release bad request ID":    {release(user, space, id, "0", date, holder("a"), "r\xff"), calendariusmodels.ErrInvalidRecurringRequest},
 			"release no happening":      {release(user, space, "", "0", date, holder("a"), "r1"), calendariusmodels.ErrInvalidRecurringRequest},
 			"release no slot":           {release(user, space, id, "", date, holder("a"), "r1"), calendariusmodels.ErrInvalidRecurringRequest},
 			"release no holder":         {release(user, space, id, "0", date, coretypes.ItemRef{}, "r1"), calendariusmodels.ErrInvalidRecurringRequest},
