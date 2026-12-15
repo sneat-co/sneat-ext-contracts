@@ -24,10 +24,17 @@ const (
 	// SlotReservationDayBytesMax bounds the record itself: see there for the
 	// budget.
 	SlotReservationsPerDayMax = 200
-	// SlotReservationDayBytesMax is the stored size of a calendar day record
-	// at or above which a provider takes no new reservation on it
+	// SlotReservationDayBytesMax is the size of a calendar day record at or
+	// above which a provider takes no new reservation on it
 	// (ErrDayReservationCapacity). Releases and ordinary calendar writes are
 	// not limited by it.
+	//
+	// Measure: the byte length of the day record encoded with Go's
+	// encoding/json (json.Marshal of the stored record). Every provider uses
+	// this same measure, so providers agree on when a day is full. It differs
+	// from the stored size: JSON escaping can make a string several times
+	// longer (e.g. "&" encodes as "\u0026"), which only makes a day full
+	// sooner.
 	//
 	// Budget, in Firestore's document size accounting (a string is its UTF-8
 	// length + 1, a field name too, a number or timestamp 8; a document is at
@@ -40,8 +47,11 @@ const (
 	// carries, so release records alone could fill it: one active hold at a
 	// time, 20 releases on each of 175 occurrences are over 1 MiB. Counting
 	// active reservations is therefore not enough, and a provider budgets the
-	// whole record: below 512 KiB it may take a hold, which adds at most one
-	// reservation (about 0.5 KB). Releasing every outstanding hold never
+	// whole record: below 512 KiB (JSON) it may take a hold, which adds at
+	// most one reservation (about 0.5 KB). Quoting, field names and
+	// timestamps make the JSON form of this record longer than its stored
+	// form (only small integers encode shorter), so the stored document stays
+	// well under 1 MiB. Releasing every outstanding hold never
 	// grows the record (a release record is smaller than the reservation it
 	// replaces), so the other half of the document stays for the day's
 	// ordinary cancellations, changes and their histories.
@@ -57,8 +67,11 @@ const (
 // Identity: (Holder, RequestID) identifies a reservation within one
 // occurrence. A repeat of the same pair with the same interval and Resource
 // (SameHold) is a replay; the same pair with another interval or Resource is
-// a request ID conflict. A pair that was released stays used: reserving it
-// again holds nothing, so a consumer uses a fresh request ID for every new
+// a request ID conflict. Release finality is bounded: a released pair is
+// recognised as released (reserving it again holds nothing) for at least the
+// last RecurringRequestIDHistoryMin (20) releases on that occurrence. After
+// more releases there it may be acquired again, so consumers must not retry
+// a reserve after releasing it, and use a fresh request ID for every new
 // attempt. One holder may hold several reservations under different request
 // IDs, and its own reservations may overlap each other (a reschedule
 // reserves the new interval before it releases the old one).
@@ -317,8 +330,10 @@ const (
 	// SlotReservationReplayed: the same reservation was already held; it
 	// still holds.
 	SlotReservationReplayed SlotReservationDisposition = "replayed"
-	// SlotReservationReleased: (Holder, RequestID) was released earlier, so
-	// the call held nothing. The caller must not treat the interval as held.
+	// SlotReservationReleased: (Holder, RequestID) was released earlier (and
+	// is still among the occurrence's last RecurringRequestIDHistoryMin
+	// releases), so the call held nothing. The caller must not treat the
+	// interval as held.
 	SlotReservationReleased SlotReservationDisposition = "released"
 )
 

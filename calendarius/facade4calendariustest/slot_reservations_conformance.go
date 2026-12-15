@@ -418,6 +418,23 @@ func RunSlotReservationsFacadeConformance(
 			t.Fatalf("after releases and a C1 retry = (%+v, %v)", occurrences, err)
 		}
 		mustReserve(t, facade, id, reservation(10, 0, 30, "s", "h0"), calendariusmodels.SlotReservationReleased)
+
+		// Release finality is bounded: after a 21st release the last 20 are
+		// still recognised, and the first may be either still released or
+		// acquired again (consumers never retry a released reserve).
+		last := calendariusmodels.RecurringRequestIDHistoryMin
+		r := reservation(10, 0, 30, "s", fmt.Sprintf("h%d", last))
+		mustReserve(t, facade, id, r, calendariusmodels.SlotReservationAcquired)
+		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, r.Holder, r.RequestID); err != nil {
+			t.Fatalf("ReleaseSlotReservation(%s) error = %v", r.RequestID, err)
+		}
+		for i := 1; i <= last; i++ {
+			mustReserve(t, facade, id, reservation(10, 0, 30, "s", fmt.Sprintf("h%d", i)), calendariusmodels.SlotReservationReleased)
+		}
+		if got, err := reserve(facade, id, reservation(10, 0, 30, "s", "h0")); err != nil ||
+			got != calendariusmodels.SlotReservationReleased && got != calendariusmodels.SlotReservationAcquired {
+			t.Fatalf("ReserveSlot(h0) after %d later releases = (%q, %v), want released or acquired", last, got, err)
+		}
 	})
 
 	t.Run("ReleaseRecordsDoNotCollide", func(t *testing.T) {

@@ -20,13 +20,17 @@ over a whole-minute interval on one local day, with `Validate`,
 its contact for other holders across every happening and slot on the day
 records for localDate-2..+2; a cancelled occurrence and a deleted contact take
 no new holds; a day record takes no new hold once it stores
-`SlotReservationsPerDayMax` (200) reservations or reaches
-`SlotReservationDayBytesMax` (512 KiB, which bounds accumulated release
-records too), while releases always succeed; a released request ID stays
-used. Replay and released answers come from the stored day record before the
-current schedule is checked, so a retry still answers after the series moves
-to another weekday or zone; only new holds need the date to be a current
-occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
+`SlotReservationsPerDayMax` (200) reservations or its Go JSON encoding
+reaches `SlotReservationDayBytesMax` (512 KiB, which bounds accumulated
+release records too; every provider uses that measure), while releases
+always succeed. Release finality is bounded: a released (holder,
+requestID) is recognised as released for at least the last 20
+(`RecurringRequestIDHistoryMin`) releases on that occurrence, so consumers
+must not retry a reserve after releasing it. Replay and released answers
+come from the occurrence's stored day record alone, read before any other
+record and before the current schedule is checked, so a retry still answers
+after the series moves to another weekday or zone; only new holds need the
+date to be a current occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
 covers them and requires the `ConformanceReservationContactIDs` contacts and
 the deleted `ConformanceDeletedContactID` contact to be seeded, and a second
 Space `ConformanceSecondSpaceID` with the same member and active contacts

@@ -19,8 +19,9 @@ var (
 	ErrOccurrenceCancelled = errors.New("occurrence is cancelled")
 	// ErrDayReservationCapacity is returned for a new hold when the
 	// occurrence's calendar day record already stores
-	// calendariusmodels.SlotReservationsPerDayMax reservations or is at or
-	// above calendariusmodels.SlotReservationDayBytesMax in stored size.
+	// calendariusmodels.SlotReservationsPerDayMax reservations or its Go JSON
+	// encoding is at least calendariusmodels.SlotReservationDayBytesMax
+	// bytes.
 	// Releases are never refused for capacity.
 	ErrDayReservationCapacity = errors.New("calendar day reservation capacity reached")
 )
@@ -64,11 +65,12 @@ type SlotReservationsFacade interface {
 	//     (SlotReservation.SameHold) returns Disposition replayed; with another
 	//     interval or Resource it is ErrRequestIDConflict.
 	//  3. Released: (Holder, RequestID) was released from the occurrence
-	//     (remembered among its applied request IDs, at least
-	//     calendariusmodels.RecurringRequestIDHistoryMin release records,
-	//     which never evict request IDs) returns Disposition released and
-	//     holds nothing, so a late retry never resurrects a released hold.
-	//     The caller must not treat the interval as held.
+	//     and is among its last calendariusmodels.RecurringRequestIDHistoryMin
+	//     (20) releases (release records never evict request IDs) returns
+	//     Disposition released and holds nothing. The caller must not treat
+	//     the interval as held. Finality is bounded: after more releases on
+	//     the occurrence the pair may be acquired again, so consumers must
+	//     not retry a reserve after releasing it.
 	//  4. New holds only, against the CURRENT schedule: the slot must exist
 	//     (ErrRecurringHappeningNotFound), localDate must be an occurrence of
 	//     its recurrence rule (ErrOccurrenceNotFound) and
@@ -84,11 +86,12 @@ type SlotReservationsFacade interface {
 	//     overlapping reservation of the same Resource returns ErrSlotTaken.
 	//     Otherwise the hold is stored and Disposition is acquired.
 	//
-	// Steps 2 and 3 read only the stored day record, so a retry after the
-	// series changed (another weekday, time or zone, or the slot was
-	// removed) still answers replayed
-	// or released for a hold made before the change, while a new hold on a
-	// date that is no longer an occurrence is refused.
+	// Steps 2 and 3 read only localDate's stored day record (a provider
+	// reads it before any other day record or the contact), so a retry after
+	// the series changed (another weekday, time or zone, or the slot was
+	// removed) still answers replayed or released for a hold made before the
+	// change, and an unreadable neighbouring record does not stop it, while
+	// a new hold on a date that is no longer an occurrence is refused.
 	//
 	// Blocking is per resource: another holder's overlapping reservation of
 	// the same Resource on ANY happening and slot stored on the Space's day
