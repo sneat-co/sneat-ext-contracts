@@ -371,9 +371,11 @@ const (
 	// of it that has not committed yet holds nothing and answers
 	// SlotReservationReleased.
 	SlotReleaseFenced SlotReleaseDisposition = "fenced"
-	// SlotReleaseAbsent: nothing was held and the Happening, or its slot,
-	// does not exist, so nothing can be held under the pair and nothing was
-	// recorded.
+	// SlotReleaseAbsent: nothing was held and no new hold could be acquired
+	// on the occurrence now (ReserveSlot's step 3 would refuse it: the
+	// Happening is missing or closed, the slot or the occurrence does not
+	// exist, the occurrence is cancelled, or the day takes no new holds), so
+	// no ReserveSlot in flight can commit one and nothing was recorded.
 	SlotReleaseAbsent SlotReleaseDisposition = "absent"
 )
 

@@ -133,9 +133,12 @@ type SlotReservationsFacade interface {
 	// as released (see ReserveSlot); Disposition is removed. When nothing is
 	// held under the pair it still remembers it, so a ReserveSlot of the pair
 	// that has not committed yet (e.g. one the caller gave up waiting for)
-	// holds nothing and answers released; Disposition is fenced. Only when
-	// the Happening or its slot does not exist, so nothing can be held, is
-	// nothing recorded; Disposition is absent. Repeating a release is safe.
+	// holds nothing and answers released; Disposition is fenced. A fence
+	// counts as a release in the occurrence's bounded release history. When
+	// no new hold could be acquired on the occurrence now (step 3 of
+	// ReserveSlot would refuse it), no reserve in flight can commit one, so
+	// nothing is recorded; Disposition is absent. A provider therefore stores
+	// fences only where a hold could be stored. Repeating a release is safe.
 	//
 	// It works on a closed or deleted Happening, on a cancelled occurrence,
 	// on a deleted contact and on a slot or date that is no longer an

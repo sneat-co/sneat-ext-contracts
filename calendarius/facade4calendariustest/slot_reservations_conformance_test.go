@@ -151,11 +151,28 @@ func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, us
 	if f.reserved[key] = kept; len(kept) == 0 {
 		delete(f.reserved, key)
 	}
-	if h := f.happenings[happeningID]; disposition == calendariusmodels.SlotReleaseFenced && (h == nil || h.spaceID != spaceID || !h.hasSlot(slotID)) {
+	if disposition == calendariusmodels.SlotReleaseFenced && !f.released[release] && !f.takesNewHolds(userID, spaceID, happeningID, slotID, localDate, requestID) {
 		return calendariusmodels.SlotReleaseMutation{Disposition: calendariusmodels.SlotReleaseAbsent}, nil
 	}
 	f.released[release] = true
 	return calendariusmodels.SlotReleaseMutation{Disposition: disposition}, nil
+}
+
+// takesNewHolds reports whether ReserveSlot's step 3 could store a new hold
+// on the occurrence now: an open Happening, a current, uncancelled
+// occurrence and a day below SlotReservationsPerDayMax.
+func (f *referenceSlotReservations) takesNewHolds(userID, spaceID, happeningID, slotID, localDate, requestID string) bool {
+	h, _, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, requestID)
+	if err != nil || h.cancelled[slotID+"/"+localDate] {
+		return false
+	}
+	onDay := 0
+	for occurrence, list := range f.reserved {
+		if occurrence.spaceID == spaceID && occurrence.localDate == localDate {
+			onDay += len(list)
+		}
+	}
+	return onDay < calendariusmodels.SlotReservationsPerDayMax
 }
 
 func (f *referenceSlotReservations) ListSlotReservations(_ context.Context, spaceID string, query calendariusmodels.SlotReservationQuery) ([]calendariusmodels.OccurrenceSlotReservation, error) {

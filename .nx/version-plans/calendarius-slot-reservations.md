@@ -31,7 +31,7 @@ that date reaches a size budget the provider defines, while releases always
 succeed. Holds live on the date's day record, which every member's calendar
 reads. Release finality is bounded: a released (holder,
 requestID) is recognised as released for at least the last 20
-(`RecurringRequestIDHistoryMin`) releases on that occurrence, so consumers
+(`RecurringRequestIDHistoryMin`) releases (fences included) on that occurrence, so consumers
 must not retry a reserve after releasing it. Replay and released answers
 come from the occurrence's stored day record alone, answered before the
 Happening or any other record is read,
