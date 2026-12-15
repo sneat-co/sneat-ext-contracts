@@ -110,6 +110,13 @@ type RecurringScheduleFacade interface {
 		userID, spaceID, happeningID, reason, requestID string,
 	) error
 
+	// Deployment order: only call ReserveSlot once every running consumer
+	// (for Sneat: every sneat-go revision) uses a provider release that keeps
+	// reservations (for Calendarius: the calendarius/backend release that
+	// ships slot reservations, or later). Never roll the consumer back below
+	// that release while reservations exist: an older AdjustSlot rewrites the
+	// day record and drops them.
+	//
 	// ReserveSlot holds reservation.Resource from reservation.StartsAt for
 	// reservation.Minutes. The reservation is stored on one occurrence,
 	// identified by its ORIGINAL local date in the slot's zone, and must lie

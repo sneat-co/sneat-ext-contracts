@@ -21,6 +21,11 @@ func validSlotReservation() SlotReservation {
 	}
 }
 
+func dublinForTest() *time.Location {
+	dublin, _ := time.LoadLocation("Europe/Dublin")
+	return dublin
+}
+
 func TestSlotReservation_Validate(t *testing.T) {
 	if err := validSlotReservation().Validate(); err != nil {
 		t.Fatalf("valid reservation: %v", err)
@@ -37,6 +42,11 @@ func TestSlotReservation_Validate(t *testing.T) {
 		"no contact ID":    func(v *SlotReservation) { v.Resource.ItemID = "" },
 		"resource @space":  func(v *SlotReservation) { v.Resource.ItemID = "c_ana@ops" },
 		"resource path":    func(v *SlotReservation) { v.Resource.ItemID = "c/ana" },
+		"non-ASCII ID":     func(v *SlotReservation) { v.Resource.ItemID = "c_é" },
+		"LMT seconds":      func(v *SlotReservation) { v.StartsAt = time.Date(1900, time.January, 1, 18, 0, 0, 0, dublinForTest()) },
+		"LMT seconds, UTC": func(v *SlotReservation) {
+			v.StartsAt = time.Date(1900, time.January, 1, 18, 0, 0, 0, dublinForTest()).UTC()
+		},
 		"resource subPath": func(v *SlotReservation) { v.Resource.SubPath = "/slots" },
 		"reserved request": func(v *SlotReservation) { v.RequestID = RecurringRequestIDReservedPrefix + "r1" },
 		"empty holder":     func(v *SlotReservation) { v.Holder = "" },
@@ -170,6 +180,9 @@ func TestSlotReservation_ValidateLocalDay(t *testing.T) {
 	if err := utcDay.ValidateLocalDay("2026-12-21", time.UTC); err != nil {
 		t.Errorf("whole UTC day: %v", err)
 	}
+	if err := utcDay.ValidateLocalDay("0000-12-31", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("year 0: error = %v, want ErrInvalidRecurringRequest", err)
+	}
 	for name, c := range invalid {
 		if err := c.v.ValidateLocalDay(c.date, dublin); !errors.Is(err, ErrInvalidRecurringRequest) {
 			t.Errorf("%s: error = %v, want ErrInvalidRecurringRequest", name, err)
@@ -197,5 +210,30 @@ func TestCompareSlotReservations(t *testing.T) {
 		if got := CompareSlotReservations(c.x, c.y); got != c.want {
 			t.Errorf("%s: CompareSlotReservations() = %d, want %d", name, got, c.want)
 		}
+	}
+}
+
+// Go before 1.27.5 reports 2040-12-31T00:00Z as the end of New York's
+// 2040 winter period, which is before 01:00Z: the walk must still end.
+func TestSlotReservation_ValidateLocalDay_ZoneBoundsWithoutProgress(t *testing.T) {
+	newYork, _ := time.LoadLocation("America/New_York")
+	v := validSlotReservation()
+	v.StartsAt = time.Date(2040, time.December, 31, 1, 0, 0, 0, time.UTC) // 20:00 EST on the 30th
+	if err := v.ValidateLocalDay("2040-12-30", newYork); err != nil {
+		t.Fatalf("2040-12-31T01:00Z in New York: %v", err)
+	}
+
+	stuck := zoneBounds
+	defer func() { zoneBounds = stuck }()
+	zoneBounds = func(t time.Time) (time.Time, time.Time) { return t.Add(-time.Hour), t } // never moves forward
+	if err := v.ValidateLocalDay("2040-12-30", newYork); err != nil {
+		t.Errorf("stuck bounds, valid interval: %v", err)
+	}
+	stJohns, _ := time.LoadLocation("America/St_Johns")
+	outAndBack := validSlotReservation()
+	outAndBack.StartsAt = time.Date(2009, time.November, 1, 2, 30, 0, 0, time.UTC)
+	outAndBack.Minutes = 75
+	if err := outAndBack.ValidateLocalDay("2009-11-01", stJohns); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("stuck bounds, leaves the local date: error = %v, want ErrInvalidRecurringRequest", err)
 	}
 }
