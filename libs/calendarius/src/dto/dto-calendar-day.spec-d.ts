@@ -19,6 +19,14 @@ test('a Firestore day snapshot with reservations fits ICalendarDayBrief', () => 
   };
   expectTypeOf(day).toExtend<ICalendarDayBrief>();
   expectTypeOf<ISlotAdjustment['reservations']>().toEqualTypeOf<readonly ISlotReservation[] | undefined>();
+  // Release-only, history-only and mixed adjustments are real snapshots too.
+  const releaseOnly = { requestIDs: ['~released:commitius:orders:ab12:r1'] };
+  const historyOnly = { requestIDs: ['cm-op-1'] };
+  const mixed = { canceled: { at: '2026-10-22T10:00:00Z', by: { uid: 'u1' } }, reservations: [reservation], requestIDs: ['cm-op-1', '~released:commitius:orders:ab12:r1'] };
+  expectTypeOf(releaseOnly).toExtend<ISlotAdjustment>();
+  expectTypeOf(historyOnly).toExtend<ISlotAdjustment>();
+  expectTypeOf(mixed).toExtend<ISlotAdjustment>();
+  expectTypeOf({ happeningAdjustments: { hours: { slots: { '0': releaseOnly } } } }).toExtend<ICalendarDayBrief>();
   // A reservation's resource is always a Contactus contact.
   expectTypeOf({ ...reservation, resource: { ...reservation.resource, module: 'other' } }).not.toExtend<ISlotReservation>();
 });

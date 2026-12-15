@@ -46,6 +46,12 @@ export interface ISlotAdjustment {
   readonly adjustment?: IHappeningSlot;
   /** Reservations of this occurrence; they do not change its timing. */
   readonly reservations?: readonly ISlotReservation[];
+  /**
+   * The occurrence's applied request IDs and, prefixed with '~', the
+   * provider's release records. Present even when nothing else is, e.g.
+   * after the only reservation was released.
+   */
+  readonly requestIDs?: readonly string[];
 }
 
 export interface IHappeningAdjustment {

@@ -9,7 +9,9 @@
       "default",
       "!{projectRoot}/eslint.config.mjs",
       "!{projectRoot}/**/?(*.)+(spec|test).[jt]s?(x)?(.snap)",
+      "!{projectRoot}/**/*.spec-d.ts",
       "!{projectRoot}/tsconfig.spec.json",
+      "!{projectRoot}/tsconfig.spec-d.json",
       "!{projectRoot}/src/test-setup.[jt]s",
       "!{projectRoot}/test-setup.[jt]s"
     ],
@@ -93,7 +95,9 @@
     "versionPlans": {
       "ignorePatternsForPlanCheck": [
         "**/*.spec.ts",
-        "**/*.test.ts"
+        "**/*.test.ts",
+        "**/*.spec-d.ts",
+        "**/tsconfig.spec-d.json"
       ]
     },
     "git": {
