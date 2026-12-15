@@ -63,8 +63,10 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	if err := validateOccurrenceDate(localDate); err != nil {
 		return none, err
 	}
-	if _, _, err := f.openSlot(spaceID, happeningID, slotID); err != nil {
-		return none, err
+	if h := f.happenings[happeningID]; h == nil || h.spaceID != spaceID {
+		return none, facade4calendarius.ErrRecurringHappeningNotFound
+	} else if !h.active {
+		return none, facade4calendarius.ErrRecurringHappeningClosed
 	}
 	// Replay and released identities come from what is stored, before the
 	// current schedule is consulted.

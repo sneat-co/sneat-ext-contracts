@@ -183,7 +183,7 @@ func RunSlotReservationsFacadeConformance(
 		} {
 			theirs := mine
 			change(&theirs.Holder)
-			if _, err := reserve(facade, id, theirs); !errors.Is(err, facade4calendarius.ErrSlotTaken) {
+			if got, err := reserve(facade, id, theirs); !errors.Is(err, facade4calendarius.ErrSlotTaken) || got != "" {
 				t.Errorf("%s: error = %v, want ErrSlotTaken", name, err)
 			}
 		}
@@ -219,7 +219,7 @@ func RunSlotReservationsFacadeConformance(
 			"another slot":      {third, "late", date, reservation(18, 20, 30, "b", "b1")},
 			"next day record":   {nz, "0", "2026-10-23", inAuckland},
 		} {
-			if _, err := facade.ReserveSlot(ctx, user, space, c.happeningID, c.slotID, c.localDate, c.r); !errors.Is(err, facade4calendarius.ErrSlotTaken) {
+			if result, err := facade.ReserveSlot(ctx, user, space, c.happeningID, c.slotID, c.localDate, c.r); !errors.Is(err, facade4calendarius.ErrSlotTaken) || result.Disposition != "" {
 				t.Errorf("%s: error = %v, want ErrSlotTaken", name, err)
 			}
 			if result, err := facade.ReserveSlot(ctx, user, space, c.happeningID, c.slotID, c.localDate, otherResource(c.r)); err != nil ||
@@ -301,7 +301,7 @@ func RunSlotReservationsFacadeConformance(
 		if _, err := facade.ReserveSlot(ctx, user, space, west, "0", "2026-12-20", hold("a")); err != nil {
 			t.Fatalf("ReserveSlot(Pago Pago) error = %v", err)
 		}
-		if _, err := facade.ReserveSlot(ctx, user, space, east, "0", "2026-12-22", hold("b")); !errors.Is(err, facade4calendarius.ErrSlotTaken) {
+		if result, err := facade.ReserveSlot(ctx, user, space, east, "0", "2026-12-22", hold("b")); !errors.Is(err, facade4calendarius.ErrSlotTaken) || result.Disposition != "" {
 			t.Fatalf("ReserveSlot(Kiritimati) error = %v, want ErrSlotTaken", err)
 		}
 		// The hold is listed from either side of the date line.
@@ -317,7 +317,7 @@ func RunSlotReservationsFacadeConformance(
 		a1 := reservation(18, 0, 30, "a", "a1")
 		mustReserve(t, facade, id, a1, calendariusmodels.SlotReservationAcquired)
 		b1 := reservation(18, 0, 30, "b", "b1")
-		if _, err := reserve(facade, id, b1); !errors.Is(err, facade4calendarius.ErrSlotTaken) {
+		if got, err := reserve(facade, id, b1); !errors.Is(err, facade4calendarius.ErrSlotTaken) || got != "" {
 			t.Fatalf("ReserveSlot(taken) error = %v", err)
 		}
 		// Another holder's or another request's release leaves it in place.
@@ -356,7 +356,7 @@ func RunSlotReservationsFacadeConformance(
 		// New holds are refused before availability is checked; a replay
 		// still answers, and the hold stays listed and blocking.
 		for _, r := range []calendariusmodels.SlotReservation{reservation(19, 0, 30, "b", "b1"), reservation(18, 0, 30, "b", "b1")} {
-			if _, err := reserve(facade, id, r); !errors.Is(err, facade4calendarius.ErrOccurrenceCancelled) {
+			if got, err := reserve(facade, id, r); !errors.Is(err, facade4calendarius.ErrOccurrenceCancelled) || got != "" {
 				t.Fatalf("ReserveSlot(%s) on a cancelled occurrence: error = %v", r.RequestID, err)
 			}
 		}
@@ -374,7 +374,7 @@ func RunSlotReservationsFacadeConformance(
 		if err := facade.CancelHappening(ctx, user, space, id, "closed", "close"); err != nil {
 			t.Fatalf("CancelHappening() error = %v", err)
 		}
-		if _, err := reserve(facade, id, reservation(20, 0, 30, "c", "c1")); !errors.Is(err, facade4calendarius.ErrRecurringHappeningClosed) {
+		if got, err := reserve(facade, id, reservation(20, 0, 30, "c", "c1")); !errors.Is(err, facade4calendarius.ErrRecurringHappeningClosed) || got != "" {
 			t.Fatalf("ReserveSlot(closed) error = %v", err)
 		}
 		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); fmt.Sprint(requestIDs(got)) != "[a1 b1]" {
@@ -447,7 +447,7 @@ func RunSlotReservationsFacadeConformance(
 			mustReserve(t, facade, id, reservation(18, 0, 30, "a", fmt.Sprintf("r%d", i)), calendariusmodels.SlotReservationAcquired)
 		}
 		over := reservation(18, 0, 30, "a", "over")
-		if _, err := reserve(facade, id, over); !errors.Is(err, facade4calendarius.ErrDayReservationCapacity) {
+		if got, err := reserve(facade, id, over); !errors.Is(err, facade4calendarius.ErrDayReservationCapacity) || got != "" {
 			t.Fatalf("ReserveSlot(over capacity) error = %v", err)
 		}
 		mustReserve(t, facade, id, reservation(18, 0, 30, "a", "r0"), calendariusmodels.SlotReservationReplayed)

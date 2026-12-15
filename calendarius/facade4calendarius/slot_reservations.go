@@ -57,8 +57,8 @@ type SlotReservationsFacade interface {
 	//
 	// Checks run in this order, all in one transaction, after the arguments
 	// are validated and userID is authorized:
-	//  1. The Happening and slot exist (ErrRecurringHappeningNotFound) and
-	//     the Happening is not closed (ErrRecurringHappeningClosed).
+	//  1. The Happening exists (ErrRecurringHappeningNotFound) and is not
+	//     closed (ErrRecurringHappeningClosed).
 	//  2. Replay: (Holder, RequestID) already held on the occurrence's stored
 	//     day record with the same interval and Resource
 	//     (SlotReservation.SameHold) returns Disposition replayed; with another
@@ -69,8 +69,9 @@ type SlotReservationsFacade interface {
 	//     which never evict request IDs) returns Disposition released and
 	//     holds nothing, so a late retry never resurrects a released hold.
 	//     The caller must not treat the interval as held.
-	//  4. New holds only, against the CURRENT schedule: localDate must be an
-	//     occurrence of the slot's recurrence rule (ErrOccurrenceNotFound) and
+	//  4. New holds only, against the CURRENT schedule: the slot must exist
+	//     (ErrRecurringHappeningNotFound), localDate must be an occurrence of
+	//     its recurrence rule (ErrOccurrenceNotFound) and
 	//     the reservation must lie on it in the slot's current zone
 	//     (ErrInvalidRecurringRequest); a cancelled occurrence returns
 	//     ErrOccurrenceCancelled; a Resource that is not a contact of the
@@ -84,7 +85,8 @@ type SlotReservationsFacade interface {
 	//     Otherwise the hold is stored and Disposition is acquired.
 	//
 	// Steps 2 and 3 read only the stored day record, so a retry after the
-	// series changed (another weekday, time or zone) still answers replayed
+	// series changed (another weekday, time or zone, or the slot was
+	// removed) still answers replayed
 	// or released for a hold made before the change, while a new hold on a
 	// date that is no longer an occurrence is refused.
 	//
