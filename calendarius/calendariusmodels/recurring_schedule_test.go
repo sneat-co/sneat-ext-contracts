@@ -3,6 +3,8 @@ package calendariusmodels
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -185,5 +187,26 @@ func TestAppendRequestID(t *testing.T) {
 	}
 	if len(history) != RecurringRequestIDHistoryMin || history[0] != strings.Repeat("r", 6) {
 		t.Fatalf("history = %d items, first %q", len(history), history[0])
+	}
+}
+
+// Provider records and request IDs are evicted apart: many releases keep an
+// old cancel's request ID, and many requests keep old releases.
+func TestAppendRequestID_KindsEvictApart(t *testing.T) {
+	history := AppendRequestID(AppendRequestID(nil, "C1"), "R1")
+	for i := range RecurringRequestIDHistoryMin + 3 {
+		history = AppendRequestID(history, fmt.Sprintf("%sreleased:%d", RecurringRequestIDReservedPrefix, i))
+	}
+	if len(history) != RecurringRequestIDHistoryMin+2 || history[0] != "C1" || history[1] != "R1" ||
+		history[2] != RecurringRequestIDReservedPrefix+"released:3" {
+		t.Fatalf("after records: %q", history)
+	}
+	for i := range RecurringRequestIDHistoryMin {
+		history = AppendRequestID(history, fmt.Sprintf("r%d", i))
+	}
+	if len(history) != 2*RecurringRequestIDHistoryMin || history[0] != RecurringRequestIDReservedPrefix+"released:3" ||
+		history[RecurringRequestIDHistoryMin-1] != RecurringRequestIDReservedPrefix+"released:22" ||
+		history[RecurringRequestIDHistoryMin] != "r0" || slices.Contains(history, "C1") {
+		t.Fatalf("after requests: %q", history)
 	}
 }

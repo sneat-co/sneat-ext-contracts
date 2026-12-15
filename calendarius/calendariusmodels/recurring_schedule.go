@@ -76,6 +76,8 @@ const (
 	OccurrenceRescheduleMaxShift = 31 * 24 * time.Hour
 	// RecurringRequestIDHistoryMin is how many applied request IDs a provider
 	// keeps per occurrence (and per Happening for SetParticipants), at least.
+	// Provider records (RecurringRequestIDReservedPrefix) are kept apart: they
+	// have their own allowance of the same size and never evict a request ID.
 	RecurringRequestIDHistoryMin = 20
 )
 
@@ -300,14 +302,31 @@ func ValidateOccurrenceStart(start time.Time, loc *time.Location) error {
 	return nil
 }
 
-// AppendRequestID records an applied request ID, keeping at most
-// RecurringRequestIDHistoryMin most recent entries.
+// AppendRequestID records an applied request ID, or a provider record
+// (starting with RecurringRequestIDReservedPrefix), in history. It keeps the
+// RecurringRequestIDHistoryMin most recent entries of each kind, in order, so
+// provider records never evict request IDs and the other way round.
 func AppendRequestID(history []string, requestID string) []string {
+	reserved := strings.HasPrefix(requestID, RecurringRequestIDReservedPrefix)
 	history = append(history, requestID)
-	if extra := len(history) - RecurringRequestIDHistoryMin; extra > 0 {
-		history = append([]string(nil), history[extra:]...)
+	extra := -RecurringRequestIDHistoryMin
+	for _, id := range history {
+		if strings.HasPrefix(id, RecurringRequestIDReservedPrefix) == reserved {
+			extra++
+		}
 	}
-	return history
+	if extra <= 0 {
+		return history
+	}
+	kept := make([]string, 0, len(history)-extra)
+	for _, id := range history {
+		if extra > 0 && strings.HasPrefix(id, RecurringRequestIDReservedPrefix) == reserved {
+			extra-- // the oldest of this kind
+			continue
+		}
+		kept = append(kept, id)
+	}
+	return kept
 }
 
 // RecurringHappeningDisposition reports whether a create made a new Happening.
