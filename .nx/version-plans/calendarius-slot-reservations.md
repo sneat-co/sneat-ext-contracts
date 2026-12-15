@@ -12,9 +12,13 @@ and `ListSlotReservations` (`SlotReservationQuery`, results
 `RecurringScheduleFacade` and `Occurrence` are unchanged, so existing
 implementations keep compiling. `calendariusmodels.SlotReservation` holds a
 Contactus contact (`Resource`) for a `Holder` that is a linkage reference
-(module, collection, itemID; 1..64 ASCII letters, digits or underscores each;
-each consumer defines how its own records map onto one)
-over a whole-minute interval on one local day, with `Validate`,
+(module, collection, itemID; each 1..64 bytes of UTF-8 without whitespace,
+control characters, `:`, `@` or `/`, so hyphenated IDs such as
+`chess-raiders` fit; each consumer defines how its own records map onto one)
+over a whole-minute interval on one local day (the occurrence's original
+local date: an occurrence rescheduled to another date and the part of an
+overnight slot after midnight cannot be reserved; lifting either is a
+contract change), with `Validate`,
 `ValidateLocalDay`, `Overlaps`, `Conflicts`, `SameHold`,
 `SlotReservationConflict` and `CompareSlotReservations`. A reservation blocks
 its contact for other holders across every happening and slot on the day
@@ -28,9 +32,10 @@ requestID) is recognised as released for at least the last 20
 (`RecurringRequestIDHistoryMin`) releases on that occurrence, so consumers
 must not retry a reserve after releasing it. Replay and released answers
 come from the occurrence's stored day record alone, read before any other
-record and before the current schedule is checked, so a retry still answers
-after the series moves to another weekday or zone; only new holds need the
-date to be a current occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
+record and before the Happening's state or the current schedule is checked,
+so a retry still answers after the Happening is cancelled or deleted or the
+series moves to another weekday or zone; only new holds need an open
+Happening and a current occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
 covers them and requires the `ConformanceReservationContactIDs` contacts and
 the deleted `ConformanceDeletedContactID` contact to be seeded, and a second
 Space `ConformanceSecondSpaceID` with the same member and active contacts

@@ -63,13 +63,8 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	if err := validateOccurrenceDate(localDate); err != nil {
 		return none, err
 	}
-	if h := f.happenings[happeningID]; h == nil || h.spaceID != spaceID {
-		return none, facade4calendarius.ErrRecurringHappeningNotFound
-	} else if !h.active {
-		return none, facade4calendarius.ErrRecurringHappeningClosed
-	}
 	// Replay and released identities come from what is stored, before the
-	// current schedule is consulted.
+	// Happening's state or the current schedule is consulted.
 	key := referenceOccurrence{spaceID, happeningID, slotID, localDate}
 	for _, existing := range f.reserved[key] {
 		if existing.Holder == reservation.Holder && existing.RequestID == reservation.RequestID {
@@ -81,6 +76,11 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	}
 	if f.released[referenceRelease{key, reservation.Holder, reservation.RequestID}] {
 		return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationReleased}, nil
+	}
+	if h := f.happenings[happeningID]; h == nil || h.spaceID != spaceID {
+		return none, facade4calendarius.ErrRecurringHappeningNotFound
+	} else if !h.active {
+		return none, facade4calendarius.ErrRecurringHappeningClosed
 	}
 	h, _, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, reservation.RequestID)
 	if err != nil {

@@ -190,6 +190,81 @@ func RunSlotReservationsFacadeConformance(
 		again := mine
 		again.RequestID = "r2"
 		mustReserve(t, facade, id, again, calendariusmodels.SlotReservationAcquired)
+
+		// Holder parts may carry hyphens, as Sneat extension and record IDs
+		// do; the whole lifecycle works for such a holder.
+		hyphenated := reservation(19, 0, 30, "x", "r1")
+		hyphenated.Holder = coretypes.ItemRef{ExtID: "chess-raiders", Collection: "sessions", ItemID: "cm-personal-a1b2c3d4e5f60708"}
+		mustReserve(t, facade, id, hyphenated, calendariusmodels.SlotReservationAcquired)
+		mustReserve(t, facade, id, hyphenated, calendariusmodels.SlotReservationReplayed)
+		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, hyphenated.Holder, hyphenated.RequestID); err != nil {
+			t.Fatalf("ReleaseSlotReservation(hyphenated) error = %v", err)
+		}
+		mustReserve(t, facade, id, hyphenated, calendariusmodels.SlotReservationReleased)
+	})
+
+	t.Run("RetryAfterTheHappeningClosedStillAnswers", func(t *testing.T) {
+		facade := newFacade(t)
+		id := create(t, facade, ConformanceRecurringRequest("create-retry-closed"))
+		held, released := reservation(18, 0, 30, "a", "a1"), reservation(19, 0, 30, "b", "b1")
+		mustReserve(t, facade, id, held, calendariusmodels.SlotReservationAcquired)
+		mustReserve(t, facade, id, released, calendariusmodels.SlotReservationAcquired)
+		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
+			t.Fatalf("ReleaseSlotReservation() error = %v", err)
+		}
+		if err := facade.CancelHappening(ctx, user, space, id, "closed", "close"); err != nil {
+			t.Fatalf("CancelHappening() error = %v", err)
+		}
+		// A retry whose response was lost still learns what it holds; a new
+		// hold is refused.
+		mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReplayed)
+		mustReserve(t, facade, id, released, calendariusmodels.SlotReservationReleased)
+		if got, err := reserve(facade, id, reservation(20, 0, 30, "c", "c1")); !errors.Is(err, facade4calendarius.ErrRecurringHappeningClosed) || got != "" {
+			t.Fatalf("ReserveSlot(new, closed) = (%q, %v), want ErrRecurringHappeningClosed", got, err)
+		}
+		changed := held
+		changed.Minutes = 45
+		if got, err := reserve(facade, id, changed); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) || got != "" {
+			t.Fatalf("ReserveSlot(changed, closed) = (%q, %v), want ErrRequestIDConflict", got, err)
+		}
+		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, held.Holder, held.RequestID); err != nil {
+			t.Fatalf("ReleaseSlotReservation(closed) error = %v", err)
+		}
+		mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReleased)
+	})
+
+	t.Run("HoldsLieOnTheOriginalLocalDate", func(t *testing.T) {
+		facade := newFacade(t)
+		// An overnight slot, Thursday 23:00 for two hours: its part after
+		// local midnight cannot be reserved.
+		overnight := ConformanceRecurringRequest("create-overnight")
+		overnight.Slots[0].Start, overnight.Slots[0].DurationMinutes = "23:00", 120
+		night := create(t, facade, overnight)
+		mustReserve(t, facade, night, reservation(23, 0, 60, "a", "a1"), calendariusmodels.SlotReservationAcquired)
+		afterMidnight := reservation(0, 0, 30, "b", "b1")
+		afterMidnight.StartsAt = afterMidnight.StartsAt.AddDate(0, 0, 1)
+		for name, r := range map[string]calendariusmodels.SlotReservation{
+			"across midnight": reservation(23, 45, 30, "b", "b1"),
+			"after midnight":  afterMidnight,
+		} {
+			if got, err := reserve(facade, night, otherResource(r)); !errors.Is(err, calendariusmodels.ErrInvalidRecurringRequest) || got != "" {
+				t.Errorf("%s: (%q, %v), want ErrInvalidRecurringRequest", name, got, err)
+			}
+		}
+		// An occurrence moved to the next day cannot be reserved on its new
+		// date: neither under its original date nor under the new one.
+		id := create(t, facade, ConformanceRecurringRequest("create-moved-day"))
+		friday := reservation(18, 0, 30, "c", "c1")
+		friday.StartsAt = friday.StartsAt.AddDate(0, 0, 1)
+		if err := facade.RescheduleOccurrence(ctx, user, space, id, "0", date, friday.StartsAt, "move-to-friday"); err != nil {
+			t.Fatalf("RescheduleOccurrence() error = %v", err)
+		}
+		if got, err := reserve(facade, id, friday); !errors.Is(err, calendariusmodels.ErrInvalidRecurringRequest) || got != "" {
+			t.Errorf("moved, original date: (%q, %v), want ErrInvalidRecurringRequest", got, err)
+		}
+		if result, err := facade.ReserveSlot(ctx, user, space, id, "0", "2026-10-23", friday); !errors.Is(err, facade4calendarius.ErrOccurrenceNotFound) || result.Disposition != "" {
+			t.Errorf("moved, new date: (%+v, %v), want ErrOccurrenceNotFound", result, err)
+		}
 	})
 
 	t.Run("ReservationsBlockTheResourceAcrossHappeningsSlotsAndDays", func(t *testing.T) {

@@ -56,24 +56,31 @@ type SlotReservationsFacade interface {
 	// stored time zone is refused with ErrInvalidRecurringRequest. The
 	// reservation need not lie inside the occurrence's own window.
 	//
+	// Limits (lifting either is a contract change): because a hold must lie
+	// on the occurrence's original local date, an occurrence rescheduled to
+	// another date (RescheduleOccurrence) cannot be reserved on its new date,
+	// and the part of an overnight slot after local midnight cannot be
+	// reserved. Both are refused with ErrInvalidRecurringRequest (the new
+	// date itself, when it is no occurrence, with ErrOccurrenceNotFound).
+	//
 	// Checks run in this order, all in one transaction, after the arguments
 	// are validated and userID is authorized:
-	//  1. The Happening exists (ErrRecurringHappeningNotFound) and is not
-	//     closed (ErrRecurringHappeningClosed).
-	//  2. Replay: (Holder, RequestID) already held on the occurrence's stored
+	//  1. Replay: (Holder, RequestID) already held on the occurrence's stored
 	//     day record with the same interval and Resource
 	//     (SlotReservation.SameHold) returns Disposition replayed; with another
 	//     interval or Resource it is ErrRequestIDConflict.
-	//  3. Released: (Holder, RequestID) was released from the occurrence
+	//  2. Released: (Holder, RequestID) was released from the occurrence
 	//     and is among its last calendariusmodels.RecurringRequestIDHistoryMin
 	//     (20) releases (release records never evict request IDs) returns
 	//     Disposition released and holds nothing. The caller must not treat
 	//     the interval as held. Finality is bounded: after more releases on
 	//     the occurrence the pair may be acquired again, so consumers must
 	//     not retry a reserve after releasing it.
-	//  4. New holds only, against the CURRENT schedule: the slot must exist
-	//     (ErrRecurringHappeningNotFound), localDate must be an occurrence of
-	//     its recurrence rule (ErrOccurrenceNotFound) and
+	//  3. New holds only: the Happening must exist
+	//     (ErrRecurringHappeningNotFound) and not be closed
+	//     (ErrRecurringHappeningClosed); then, against the CURRENT schedule,
+	//     the slot must exist (ErrRecurringHappeningNotFound), localDate must
+	//     be an occurrence of its recurrence rule (ErrOccurrenceNotFound) and
 	//     the reservation must lie on it in the slot's current zone
 	//     (ErrInvalidRecurringRequest); a cancelled occurrence returns
 	//     ErrOccurrenceCancelled; a Resource that is not a contact of the
@@ -86,12 +93,13 @@ type SlotReservationsFacade interface {
 	//     overlapping reservation of the same Resource returns ErrSlotTaken.
 	//     Otherwise the hold is stored and Disposition is acquired.
 	//
-	// Steps 2 and 3 read only localDate's stored day record (a provider
-	// reads it before any other day record or the contact), so a retry after
-	// the series changed (another weekday, time or zone, or the slot was
-	// removed) still answers replayed or released for a hold made before the
-	// change, and an unreadable neighbouring record does not stop it, while
-	// a new hold on a date that is no longer an occurrence is refused.
+	// Steps 1 and 2 depend only on localDate's stored day record (a provider
+	// reads it before any other day record or the contact, and answers
+	// whatever the Happening's state), so a retry of a hold whose response was lost still
+	// answers replayed or released after the Happening was cancelled or
+	// deleted, or the series changed (another weekday, time or zone, or the
+	// slot was removed), and an unreadable neighbouring record does not stop
+	// it; a new hold in any of those cases is refused.
 	//
 	// Blocking is per resource: another holder's overlapping reservation of
 	// the same Resource on ANY happening and slot stored on the Space's day
