@@ -2,41 +2,59 @@ package calendariusmodels
 
 import (
 	"cmp"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 const (
-	// SlotReservationHolderMaxBytes bounds a reservation holder (UTF-8 bytes).
-	SlotReservationHolderMaxBytes = 200
 	// SlotReservationResourceModule and SlotReservationResourceCollection
 	// name what a reservation may hold: a Contactus contact.
 	SlotReservationResourceModule     = "contactus"
 	SlotReservationResourceCollection = "contacts"
+	// SlotReservationRefPartMaxBytes bounds each part (module, collection,
+	// itemID) of a reservation's Resource and Holder.
+	SlotReservationRefPartMaxBytes = 64
+	// SlotReservationRequestIDMaxBytes bounds a reservation's request ID,
+	// below RecurringRequestIDMaxBytes so a day's reservations stay small.
+	SlotReservationRequestIDMaxBytes = 100
+	// SlotReservationsPerDayMax caps the reservations stored on one calendar
+	// day record of a Space (all happenings and slots of that local date).
+	//
+	// Budget, in Firestore's document size accounting (a string is its UTF-8
+	// length + 1, a field name too, a number or timestamp 8): a reservation
+	// at the limits is about 17 (startsAt) + 16 (minutes) + 118 (resource)
+	// + 227 (holder) + 111 (requestID) = 489 bytes, so 200 take about 98 KB.
+	// A release record is at most about 290 bytes and an occurrence keeps at
+	// most 20 of them besides 20 request IDs of up to 201 bytes (about 10 KB
+	// per occurrence). That leaves over 800 KB of the 1 MiB document for the
+	// day's ordinary cancellations, changes and histories.
+	SlotReservationsPerDayMax = 200
 )
 
 // SlotReservation holds the half-open interval [StartsAt, StartsAt+Minutes)
-// of Resource for Holder (an opaque consumer reference, e.g.
-// "cmSessions/ab12"). It is stored on one occurrence of a recurring slot, but
-// it blocks Resource everywhere: another holder's overlapping reservation of
-// the same Resource on any happening or slot of the Space refuses it (see
-// RecurringScheduleFacade.ReserveSlot for the exact scope).
+// of Resource for Holder. It is stored on one occurrence of a recurring slot,
+// but it blocks Resource everywhere: another holder's overlapping reservation
+// of the same Resource on any happening or slot of the Space refuses it (see
+// SlotReservationsFacade.ReserveSlot for the exact scope).
 //
 // Identity: (Holder, RequestID) identifies a reservation within one
 // occurrence. A repeat of the same pair with the same interval and Resource
-// (SameHold) is a no-op; the same pair with another interval or Resource is a
-// request ID conflict. A pair that was
-// released stays used: reserving it again is a no-op that holds nothing, so a
-// consumer uses a fresh request ID for every new attempt. One holder may hold
-// several reservations under different request IDs, and its own reservations
-// may overlap each other (a reschedule reserves the new interval before it
-// releases the old one).
+// (SameHold) is a replay; the same pair with another interval or Resource is
+// a request ID conflict. A pair that was released stays used: reserving it
+// again holds nothing, so a consumer uses a fresh request ID for every new
+// attempt. One holder may hold several reservations under different request
+// IDs, and its own reservations may overlap each other (a reschedule
+// reserves the new interval before it releases the old one).
 //
 // A reservation lies on one local day: the occurrence's ORIGINAL local date
 // in the slot's time zone. Every instant of it is on that date, even across a
 // clock change (an end at exactly the next local midnight is allowed).
+//
+// Visibility: reservations are stored on the Space's calendar day records,
+// which every member of the Space can read. Holder, Resource, RequestID and
+// the interval must not carry anything members may not see.
 type SlotReservation struct {
 	// StartsAt is a whole-minute instant; providers store it in UTC.
 	StartsAt time.Time
@@ -45,10 +63,15 @@ type SlotReservation struct {
 	// e.g. {ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}. The
 	// contact is in the reservation's Space: an "@{spaceID}" suffix and a
 	// SubPath are refused, so one contact has exactly one spelling. Whether
-	// the contact exists is checked by the provider (RecurringScheduleFacade
-	// .ReserveSlot), not by Validate.
-	Resource  coretypes.ItemRef
-	Holder    string
+	// the contact exists and is not deleted is checked by the provider
+	// (SlotReservationsFacade.ReserveSlot), not by Validate.
+	Resource coretypes.ItemRef
+	// Holder is the Sneat linkage reference of what holds the interval, in
+	// the reservation's Space, e.g. {ExtID: "commitius", Collection:
+	// "cmSessions", ItemID: "ab12"}. Two holders are the same only when all
+	// three parts are equal, so products that own their holders' module
+	// never share a holder by accident.
+	Holder    coretypes.ItemRef
 	RequestID string
 }
 
@@ -67,6 +90,33 @@ func (v SlotReservation) Overlaps(other SlotReservation) bool {
 // the same Resource whose interval overlaps v's.
 func (v SlotReservation) Conflicts(other SlotReservation) bool {
 	return v.Holder != other.Holder && v.Resource == other.Resource && v.Overlaps(other)
+}
+
+// SlotReservationConflict finds two reservations in reservations where one
+// blocks the other (Conflicts), in O(n log n). Per Resource, sorted by
+// StartsAt, it keeps the reservation with the latest end so far. While no
+// conflict is found, reservations of different holders do not overlap, so
+// another holder's reservation that ends after r starts is that latest one:
+// any other ended before the latest started. A holder overlapping only its
+// own reservations is no conflict.
+func SlotReservationConflict(reservations []SlotReservation) (a, b SlotReservation, found bool) {
+	byResource := make(map[coretypes.ItemRef][]SlotReservation)
+	for _, r := range reservations {
+		byResource[r.Resource] = append(byResource[r.Resource], r)
+	}
+	for _, group := range byResource {
+		slices.SortFunc(group, func(x, y SlotReservation) int { return x.StartsAt.Compare(y.StartsAt) })
+		latest := group[0]
+		for _, r := range group[1:] {
+			if latest.Holder != r.Holder && latest.End().After(r.StartsAt) {
+				return latest, r, true
+			}
+			if r.End().After(latest.End()) {
+				latest = r
+			}
+		}
+	}
+	return a, b, false
 }
 
 // SameInterval reports whether v and other cover exactly the same interval.
@@ -101,7 +151,7 @@ func (v SlotReservation) Validate() error {
 	if err := ValidateSlotReservationHolder(v.Holder); err != nil {
 		return err
 	}
-	return ValidateRecurringRequestID(v.RequestID)
+	return ValidateSlotReservationRequestID(v.RequestID)
 }
 
 // zoneBounds is time.Time.ZoneBounds, a seam for tests.
@@ -161,16 +211,27 @@ func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) 
 	return nil
 }
 
-// CompareSlotReservations orders reservations by StartsAt, then Holder, then
-// RequestID (for slices.SortFunc); providers list reservations in this order.
+// CompareSlotReservations orders reservations by StartsAt, then Holder
+// (module, collection, itemID), then RequestID (for slices.SortFunc).
 func CompareSlotReservations(a, b SlotReservation) int {
 	if c := a.StartsAt.Compare(b.StartsAt); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(a.Holder, b.Holder); c != 0 {
+	if c := CompareItemRefs(a.Holder, b.Holder); c != 0 {
 		return c
 	}
 	return cmp.Compare(a.RequestID, b.RequestID)
+}
+
+// CompareItemRefs orders linkage references by module, collection, itemID,
+// then SubPath.
+func CompareItemRefs(a, b coretypes.ItemRef) int {
+	return cmp.Or(
+		cmp.Compare(a.ExtID, b.ExtID),
+		cmp.Compare(a.Collection, b.Collection),
+		cmp.Compare(a.ItemID, b.ItemID),
+		cmp.Compare(a.SubPath, b.SubPath),
+	)
 }
 
 // ValidateSlotReservationResource validates a reservation resource: a whole
@@ -182,33 +243,130 @@ func ValidateSlotReservationResource(resource coretypes.ItemRef) error {
 		return invalidRecurring("reservation resource must be a %s/%s item, got %s/%s",
 			SlotReservationResourceModule, SlotReservationResourceCollection, resource.ExtID, resource.Collection)
 	}
-	if !isContactID(resource.ItemID) {
-		return invalidRecurring("reservation resource itemID must be a contact ID in the reservation's Space"+
-			" (ASCII letters, digits, underscores; no @spaceID suffix), got %q", resource.ItemID)
+	return validateSlotReservationRef("resource", resource)
+}
+
+// ValidateSlotReservationHolder validates a reservation holder: a whole item
+// of the reservation's own Space whose module, collection and itemID are
+// ASCII letters, digits and underscores (so no "@{spaceID}" suffix), without
+// a SubPath.
+func ValidateSlotReservationHolder(holder coretypes.ItemRef) error {
+	return validateSlotReservationRef("holder", holder)
+}
+
+func validateSlotReservationRef(refName string, ref coretypes.ItemRef) error {
+	for _, part := range [3][2]string{{"module", string(ref.ExtID)}, {"collection", ref.Collection}, {"itemID", ref.ItemID}} {
+		if name, value := part[0], part[1]; !isRefPart(value) {
+			return invalidRecurring("reservation %s %s must be 1..%d ASCII letters, digits or underscores"+
+				" (an item of the reservation's Space, no @spaceID suffix), got %q", refName, name, SlotReservationRefPartMaxBytes, value)
+		}
 	}
-	if resource.SubPath != "" {
-		return invalidRecurring("reservation resource must reference a whole contact, not a subPath")
+	if ref.SubPath != "" {
+		return invalidRecurring("reservation %s must reference a whole item, not a subPath", refName)
 	}
 	return nil
 }
 
-// ValidateSlotReservationHolder validates a reservation holder reference.
-func ValidateSlotReservationHolder(holder string) error {
-	if holder == "" || strings.TrimSpace(holder) != holder || len(holder) > SlotReservationHolderMaxBytes {
-		return invalidRecurring("reservation holder is required, without surrounding spaces, and at most %d bytes", SlotReservationHolderMaxBytes)
+// ValidateSlotReservationRequestID validates a reservation's request ID:
+// a recurring request ID (ValidateRecurringRequestID) of at most
+// SlotReservationRequestIDMaxBytes.
+func ValidateSlotReservationRequestID(requestID string) error {
+	if len(requestID) > SlotReservationRequestIDMaxBytes {
+		return invalidRecurring("reservation requestID must be at most %d bytes", SlotReservationRequestIDMaxBytes)
 	}
-	return nil
+	return ValidateRecurringRequestID(requestID)
 }
 
-// isContactID reports whether id is non-empty ASCII [A-Za-z0-9_].
-func isContactID(id string) bool {
-	if id == "" {
+// isRefPart reports whether part is 1..SlotReservationRefPartMaxBytes of
+// ASCII [A-Za-z0-9_].
+func isRefPart(part string) bool {
+	if part == "" || len(part) > SlotReservationRefPartMaxBytes {
 		return false
 	}
-	for i := 0; i < len(id); i++ {
-		if c := id[i]; c != '_' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+	for i := 0; i < len(part); i++ {
+		if c := part[i]; c != '_' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
 			return false
 		}
 	}
 	return true
+}
+
+// SlotReservationDisposition is what ReserveSlot did.
+type SlotReservationDisposition string
+
+const (
+	// SlotReservationAcquired: the reservation is new and now holds.
+	SlotReservationAcquired SlotReservationDisposition = "acquired"
+	// SlotReservationReplayed: the same reservation was already held; it
+	// still holds.
+	SlotReservationReplayed SlotReservationDisposition = "replayed"
+	// SlotReservationReleased: (Holder, RequestID) was released earlier, so
+	// the call held nothing. The caller must not treat the interval as held.
+	SlotReservationReleased SlotReservationDisposition = "released"
+)
+
+// SlotReservationMutation is the result of ReserveSlot.
+type SlotReservationMutation struct {
+	Disposition SlotReservationDisposition
+}
+
+// SlotReservationListMaxRange bounds the [From, To) range of one
+// ListSlotReservations call.
+const SlotReservationListMaxRange = 31 * 24 * time.Hour
+
+// SlotReservationQuery selects the reservations whose interval overlaps
+// [From, To), optionally only those of one Resource and/or one Happening
+// (zero values match all).
+type SlotReservationQuery struct {
+	From, To    time.Time
+	Resource    coretypes.ItemRef
+	HappeningID string
+}
+
+// Validate rejects a malformed query. Every error wraps
+// ErrInvalidRecurringRequest.
+func (v SlotReservationQuery) Validate() error {
+	if !v.From.Before(v.To) || v.To.Sub(v.From) > SlotReservationListMaxRange {
+		return invalidRecurring("reservation query needs From before To, at most %s apart", SlotReservationListMaxRange)
+	}
+	if from, last := v.From.UTC(), v.To.UTC().Add(-time.Nanosecond); from.Year() < 1 || last.Year() > 9999 {
+		return invalidRecurring("reservation query must lie in UTC years 0001..9999")
+	}
+	if v.Resource != (coretypes.ItemRef{}) {
+		if err := ValidateSlotReservationResource(v.Resource); err != nil {
+			return err
+		}
+	}
+	if v.HappeningID != "" {
+		return ValidateRecurringHappeningID(v.HappeningID)
+	}
+	return nil
+}
+
+// Matches reports whether the reservation r of happeningID is selected.
+func (v SlotReservationQuery) Matches(happeningID string, r SlotReservation) bool {
+	return r.StartsAt.Before(v.To) && v.From.Before(r.End()) &&
+		(v.Resource == coretypes.ItemRef{} || v.Resource == r.Resource) &&
+		(v.HappeningID == "" || v.HappeningID == happeningID)
+}
+
+// OccurrenceSlotReservation is a reservation with the occurrence it is
+// stored on.
+type OccurrenceSlotReservation struct {
+	HappeningID string
+	SlotID      string
+	LocalDate   string // YYYY-MM-DD, the occurrence's original local date
+	Reservation SlotReservation
+}
+
+// CompareOccurrenceSlotReservations orders listed reservations by StartsAt,
+// then HappeningID, SlotID, LocalDate, Holder and RequestID.
+func CompareOccurrenceSlotReservations(a, b OccurrenceSlotReservation) int {
+	return cmp.Or(
+		a.Reservation.StartsAt.Compare(b.Reservation.StartsAt),
+		cmp.Compare(a.HappeningID, b.HappeningID),
+		cmp.Compare(a.SlotID, b.SlotID),
+		cmp.Compare(a.LocalDate, b.LocalDate),
+		CompareSlotReservations(a.Reservation, b.Reservation),
+	)
 }

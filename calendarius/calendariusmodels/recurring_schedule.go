@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // WeekdayCode is the two-letter Calendarius weekday code used by weekly slots.
@@ -227,6 +229,24 @@ func ValidateRecurringRequestID(requestID string) error {
 	}
 	if strings.HasPrefix(requestID, RecurringRequestIDReservedPrefix) {
 		return invalidRecurring("requestID must not start with %q: that prefix is reserved for provider bookkeeping", RecurringRequestIDReservedPrefix)
+	}
+	return nil
+}
+
+// ValidateRecurringSpaceID validates a space ID argument the way Space keys
+// need it (coretypes.ValidateSpaceID), wrapping ErrInvalidRecurringRequest.
+func ValidateRecurringSpaceID(spaceID string) error {
+	if err := coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)); err != nil {
+		return invalidRecurring("%v", err)
+	}
+	return nil
+}
+
+// ValidateRecurringHappeningID validates a happening ID argument: required,
+// without surrounding spaces or "/".
+func ValidateRecurringHappeningID(happeningID string) error {
+	if happeningID == "" || strings.TrimSpace(happeningID) != happeningID || strings.Contains(happeningID, "/") {
+		return invalidRecurring("happeningID is required, without surrounding spaces or %q, got %q", "/", happeningID)
 	}
 	return nil
 }

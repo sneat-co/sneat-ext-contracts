@@ -40,8 +40,4 @@ type Occurrence struct {
 	// occurrences must skip them.
 	Cancelled   bool
 	Rescheduled bool
-	// Reservations held on this occurrence (RecurringScheduleFacade.ReserveSlot),
-	// ordered by StartsAt then Holder then RequestID; nil when there are none.
-	// They do not change Start, End, Cancelled or Rescheduled.
-	Reservations []SlotReservation
 }

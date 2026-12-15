@@ -2,6 +2,8 @@ package calendariusmodels
 
 import (
 	"errors"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -9,14 +11,17 @@ import (
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
-var testResource = coretypes.ItemRef{ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}
+var (
+	testResource = coretypes.ItemRef{ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}
+	testHolder   = coretypes.ItemRef{ExtID: "commitius", Collection: "cmSessions", ItemID: "ab12"}
+)
 
 func validSlotReservation() SlotReservation {
 	return SlotReservation{
 		StartsAt:  time.Date(2026, time.December, 21, 10, 0, 0, 0, time.UTC),
 		Minutes:   30,
 		Resource:  testResource,
-		Holder:    "cmSessions/ab12",
+		Holder:    testHolder,
 		RequestID: "r1",
 	}
 }
@@ -59,10 +64,16 @@ func TestSlotReservation_Validate(t *testing.T) {
 		},
 		"resource subPath": func(v *SlotReservation) { v.Resource.SubPath = "/slots" },
 		"reserved request": func(v *SlotReservation) { v.RequestID = RecurringRequestIDReservedPrefix + "r1" },
-		"empty holder":     func(v *SlotReservation) { v.Holder = "" },
-		"spaced holder":    func(v *SlotReservation) { v.Holder = " h" },
-		"long holder":      func(v *SlotReservation) { v.Holder = strings.Repeat("h", SlotReservationHolderMaxBytes+1) },
+		"long contact ID":  func(v *SlotReservation) { v.Resource.ItemID = strings.Repeat("c", SlotReservationRefPartMaxBytes+1) },
+		"empty holder":     func(v *SlotReservation) { v.Holder = coretypes.ItemRef{} },
+		"no holder module": func(v *SlotReservation) { v.Holder.ExtID = "" },
+		"holder path":      func(v *SlotReservation) { v.Holder.Collection = "cm/sessions" },
+		"holder @space":    func(v *SlotReservation) { v.Holder.ItemID = "ab12@ops" },
+		"spaced holder":    func(v *SlotReservation) { v.Holder.ItemID = " ab12" },
+		"long holder":      func(v *SlotReservation) { v.Holder.ItemID = strings.Repeat("h", SlotReservationRefPartMaxBytes+1) },
+		"holder subPath":   func(v *SlotReservation) { v.Holder.SubPath = "x" },
 		"no request ID":    func(v *SlotReservation) { v.RequestID = "" },
+		"long request ID":  func(v *SlotReservation) { v.RequestID = strings.Repeat("r", SlotReservationRequestIDMaxBytes+1) },
 	} {
 		v := validSlotReservation()
 		mutate(&v)
@@ -104,7 +115,7 @@ func TestSlotReservation_OverlapsAndInterval(t *testing.T) {
 		}
 	}
 	other := at(10, 15, 30)
-	other.Holder = "cmSessions/other"
+	other.Holder.ItemID = "other"
 	if !base.Conflicts(other) || base.Conflicts(at(10, 15, 30)) {
 		t.Fatal("Conflicts() must hold only for another holder")
 	}
@@ -204,7 +215,7 @@ func TestCompareSlotReservations(t *testing.T) {
 	a := validSlotReservation()
 	later, otherHolder, otherRequest := a, a, a
 	later.StartsAt = a.StartsAt.Add(time.Minute)
-	otherHolder.Holder = a.Holder + "z"
+	otherHolder.Holder.ItemID = a.Holder.ItemID + "z"
 	otherRequest.RequestID = a.RequestID + "z"
 	for name, c := range map[string]struct {
 		x, y SlotReservation
@@ -276,5 +287,190 @@ func TestSlotReservation_ValidateLocalDay_StepBudget(t *testing.T) {
 func TestSlotReservation_ValidateLocalDay_NilLocation(t *testing.T) {
 	if err := validSlotReservation().ValidateLocalDay("2026-12-21", nil); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Fatalf("nil location: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+}
+
+func TestSlotReservation_ValidateLimits(t *testing.T) {
+	v := validSlotReservation()
+	v.Resource.ItemID = strings.Repeat("c", SlotReservationRefPartMaxBytes)
+	v.Holder = coretypes.ItemRef{
+		ExtID:      coretypes.ExtID(strings.Repeat("m", SlotReservationRefPartMaxBytes)),
+		Collection: strings.Repeat("c", SlotReservationRefPartMaxBytes),
+		ItemID:     strings.Repeat("i", SlotReservationRefPartMaxBytes),
+	}
+	v.RequestID = strings.Repeat("r", SlotReservationRequestIDMaxBytes)
+	if err := v.Validate(); err != nil {
+		t.Fatalf("reservation at the limits: %v", err)
+	}
+}
+
+func TestSlotReservationConflict(t *testing.T) {
+	at := func(minute, minutes int, holder, contact string) SlotReservation {
+		v := validSlotReservation()
+		v.StartsAt = v.StartsAt.Add(time.Duration(minute) * time.Minute)
+		v.Minutes = minutes
+		v.Holder.ItemID = holder
+		v.Resource.ItemID = contact
+		return v
+	}
+	for name, c := range map[string]struct {
+		reservations []SlotReservation
+		want         bool
+	}{
+		"none":                       {nil, false},
+		"one":                        {[]SlotReservation{at(0, 30, "a", "c_ana")}, false},
+		"holder overlaps itself":     {[]SlotReservation{at(0, 30, "a", "c_ana"), at(10, 30, "a", "c_ana"), at(0, 90, "a", "c_ana")}, false},
+		"adjacent holders":           {[]SlotReservation{at(30, 30, "b", "c_ana"), at(0, 30, "a", "c_ana"), at(60, 10, "a", "c_ana")}, false},
+		"other resources":            {[]SlotReservation{at(0, 30, "a", "c_ana"), at(0, 30, "b", "c_bob")}, false},
+		"same start":                 {[]SlotReservation{at(0, 30, "a", "c_ana"), at(0, 30, "b", "c_ana")}, true},
+		"inside a long hold":         {[]SlotReservation{at(0, 120, "a", "c_ana"), at(10, 5, "a", "c_ana"), at(60, 5, "b", "c_ana")}, true},
+		"other holder behind latest": {[]SlotReservation{at(0, 60, "b", "c_ana"), at(5, 120, "a", "c_ana"), at(30, 5, "a", "c_ana")}, true},
+		"second latest of three":     {[]SlotReservation{at(0, 50, "b", "c_ana"), at(1, 100, "a", "c_ana"), at(2, 10, "c", "c_ana"), at(40, 5, "a", "c_ana")}, true},
+		"other holder ended":         {[]SlotReservation{at(0, 10, "b", "c_ana"), at(5, 120, "a", "c_ana"), at(30, 5, "a", "c_ana")}, true},
+		"other holder ended before":  {[]SlotReservation{at(0, 10, "b", "c_ana"), at(10, 120, "a", "c_ana"), at(30, 5, "a", "c_ana")}, false},
+	} {
+		x, y, found := SlotReservationConflict(slices.Clone(c.reservations))
+		if found != c.want || found && !x.Conflicts(y) {
+			t.Errorf("%s: SlotReservationConflict() = (%v, %v, %v), want %v", name, x, y, found, c.want)
+		}
+		// The pairwise definition agrees.
+		pairwise := false
+		for i := range c.reservations {
+			for j := range i {
+				pairwise = pairwise || c.reservations[i].Conflicts(c.reservations[j])
+			}
+		}
+		if pairwise != c.want {
+			t.Errorf("%s: pairwise = %v, want %v", name, pairwise, c.want)
+		}
+	}
+}
+
+func TestCompareItemRefs(t *testing.T) {
+	a := testHolder
+	for name, c := range map[string]struct {
+		mutate func(*coretypes.ItemRef)
+		want   int
+	}{
+		"equal":      {func(*coretypes.ItemRef) {}, 0},
+		"module":     {func(r *coretypes.ItemRef) { r.ExtID = "a" }, 1},
+		"collection": {func(r *coretypes.ItemRef) { r.Collection = "z" }, -1},
+		"itemID":     {func(r *coretypes.ItemRef) { r.ItemID = "zz" }, -1},
+		"subPath":    {func(r *coretypes.ItemRef) { r.SubPath = "x" }, -1},
+	} {
+		b := a
+		c.mutate(&b)
+		if got := CompareItemRefs(a, b); got != c.want {
+			t.Errorf("%s: CompareItemRefs() = %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+func TestSlotReservationQuery(t *testing.T) {
+	from := time.Date(2026, time.October, 22, 0, 0, 0, 0, time.UTC)
+	valid := SlotReservationQuery{From: from, To: from.Add(SlotReservationListMaxRange)}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid query: %v", err)
+	}
+	filtered := valid
+	filtered.Resource, filtered.HappeningID = testResource, "h1"
+	if err := filtered.Validate(); err != nil {
+		t.Fatalf("filtered query: %v", err)
+	}
+	for name, mutate := range map[string]func(*SlotReservationQuery){
+		"empty range": func(q *SlotReservationQuery) { q.To = q.From },
+		"too long":    func(q *SlotReservationQuery) { q.To = q.To.Add(time.Minute) },
+		"before 0001": func(q *SlotReservationQuery) {
+			q.From, q.To = time.Date(0, 12, 31, 0, 0, 0, 0, time.UTC), from.AddDate(-2026, 0, 0)
+		},
+		"after 9999": func(q *SlotReservationQuery) {
+			q.From, q.To = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC), time.Date(10000, 1, 1, 0, 0, 1, 0, time.UTC)
+		},
+		"bad resource":    func(q *SlotReservationQuery) { q.Resource = testHolder },
+		"bad happeningID": func(q *SlotReservationQuery) { q.HappeningID = "a/b" },
+	} {
+		q := valid
+		mutate(&q)
+		if err := q.Validate(); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("%s: error = %v, want ErrInvalidRecurringRequest", name, err)
+		}
+	}
+	r := validSlotReservation() // 2026-12-21 10:00-10:30Z
+	q := SlotReservationQuery{From: r.StartsAt.Add(29 * time.Minute), To: r.StartsAt.Add(time.Hour)}
+	if !q.Matches("h1", r) {
+		t.Fatal("an overlapping reservation must match")
+	}
+	for name, q := range map[string]SlotReservationQuery{
+		"ends at From":    {From: r.End(), To: r.End().Add(time.Hour)},
+		"starts at To":    {From: r.StartsAt.Add(-time.Hour), To: r.StartsAt},
+		"other resource":  {From: q.From, To: q.To, Resource: coretypes.ItemRef{ExtID: "contactus", Collection: "contacts", ItemID: "c_bob"}},
+		"other happening": {From: q.From, To: q.To, HappeningID: "h2"},
+	} {
+		if q.Matches("h1", r) {
+			t.Errorf("%s: must not match", name)
+		}
+	}
+}
+
+func TestCompareOccurrenceSlotReservations(t *testing.T) {
+	a := OccurrenceSlotReservation{HappeningID: "h1", SlotID: "0", LocalDate: "2026-12-21", Reservation: validSlotReservation()}
+	for name, c := range map[string]struct {
+		mutate func(*OccurrenceSlotReservation)
+		want   int
+	}{
+		"equal":      {func(*OccurrenceSlotReservation) {}, 0},
+		"later":      {func(o *OccurrenceSlotReservation) { o.Reservation.StartsAt = o.Reservation.StartsAt.Add(time.Minute) }, -1},
+		"happening":  {func(o *OccurrenceSlotReservation) { o.HappeningID = "h0" }, 1},
+		"slot":       {func(o *OccurrenceSlotReservation) { o.SlotID = "1" }, -1},
+		"local date": {func(o *OccurrenceSlotReservation) { o.LocalDate = "2026-12-22" }, -1},
+		"request":    {func(o *OccurrenceSlotReservation) { o.Reservation.RequestID = "r2" }, -1},
+	} {
+		b := a
+		c.mutate(&b)
+		if got := CompareOccurrenceSlotReservations(a, b); got != c.want {
+			t.Errorf("%s: CompareOccurrenceSlotReservations() = %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+func TestValidateRecurringSpaceAndHappeningIDs(t *testing.T) {
+	if err := ValidateRecurringSpaceID("space1"); err != nil {
+		t.Fatalf("valid space ID: %v", err)
+	}
+	if err := ValidateRecurringHappeningID("h1"); err != nil {
+		t.Fatalf("valid happening ID: %v", err)
+	}
+	for _, err := range []error{
+		ValidateRecurringSpaceID(""), ValidateRecurringSpaceID("bad-space"),
+		ValidateRecurringHappeningID(""), ValidateRecurringHappeningID(" h1"), ValidateRecurringHappeningID("h/1"),
+	} {
+		if !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("error = %v, want ErrInvalidRecurringRequest", err)
+		}
+	}
+}
+
+// SlotReservationConflict agrees with the pairwise definition on random sets.
+func TestSlotReservationConflict_MatchesPairwise(t *testing.T) {
+	random := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		reservations := make([]SlotReservation, 1+random.IntN(8))
+		for i := range reservations {
+			v := validSlotReservation()
+			v.StartsAt = v.StartsAt.Add(time.Duration(random.IntN(120)) * time.Minute)
+			v.Minutes = 1 + random.IntN(60)
+			v.Holder.ItemID = string(rune('a' + random.IntN(3)))
+			v.Resource.ItemID = []string{"c_ana", "c_bob"}[random.IntN(2)]
+			reservations[i] = v
+		}
+		pairwise := false
+		for i := range reservations {
+			for j := range i {
+				pairwise = pairwise || reservations[i].Conflicts(reservations[j])
+			}
+		}
+		if _, _, found := SlotReservationConflict(slices.Clone(reservations)); found != pairwise {
+			t.Fatalf("SlotReservationConflict() = %v, pairwise %v for %+v", found, pairwise, reservations)
+		}
 	}
 }
