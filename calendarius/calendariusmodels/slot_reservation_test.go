@@ -5,12 +5,17 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
+
+var testResource = coretypes.ItemRef{ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}
 
 func validSlotReservation() SlotReservation {
 	return SlotReservation{
 		StartsAt:  time.Date(2026, time.December, 21, 10, 0, 0, 0, time.UTC),
 		Minutes:   30,
+		Resource:  testResource,
 		Holder:    "cmSessions/ab12",
 		RequestID: "r1",
 	}
@@ -26,6 +31,10 @@ func TestSlotReservation_Validate(t *testing.T) {
 		"nanoseconds":      func(v *SlotReservation) { v.StartsAt = v.StartsAt.Add(time.Nanosecond) },
 		"zero minutes":     func(v *SlotReservation) { v.Minutes = 0 },
 		"too many minutes": func(v *SlotReservation) { v.Minutes = RecurringDurationMaxMinutes + 1 },
+		"no resource":      func(v *SlotReservation) { v.Resource = coretypes.ItemRef{} },
+		"resource subPath": func(v *SlotReservation) { v.Resource.SubPath = "/slots" },
+		"bad subPath":      func(v *SlotReservation) { v.Resource.SubPath = "x" },
+		"resource @space":  func(v *SlotReservation) { v.Resource.ItemID = "c_ana@ops" },
 		"empty holder":     func(v *SlotReservation) { v.Holder = "" },
 		"spaced holder":    func(v *SlotReservation) { v.Holder = " h" },
 		"long holder":      func(v *SlotReservation) { v.Holder = strings.Repeat("h", SlotReservationHolderMaxBytes+1) },
@@ -70,6 +79,19 @@ func TestSlotReservation_OverlapsAndInterval(t *testing.T) {
 			t.Errorf("%s: symmetric Overlaps() = %v, want %v", name, got, c.want)
 		}
 	}
+	other := at(10, 15, 30)
+	other.Holder = "cmSessions/other"
+	if !base.Conflicts(other) || base.Conflicts(at(10, 15, 30)) {
+		t.Fatal("Conflicts() must hold only for another holder")
+	}
+	other.Resource.ItemID = "c_bob"
+	if base.Conflicts(other) {
+		t.Fatal("Conflicts() must hold only for the same resource")
+	}
+	other.Resource.ItemID, other.StartsAt = base.Resource.ItemID, base.End()
+	if base.Conflicts(other) {
+		t.Fatal("Conflicts() must not hold for adjacent intervals")
+	}
 	if !base.SameInterval(at(10, 0, 30)) || base.SameInterval(at(10, 0, 15)) || base.SameInterval(at(10, 15, 30)) {
 		t.Fatal("SameInterval() mismatch")
 	}
@@ -103,6 +125,23 @@ func TestSlotReservation_ValidateLocalDay(t *testing.T) {
 		"other local date":   {at(time.December, 22, 10, 0, 30), "2026-12-21"},
 		"UTC date not local": {at(time.October, 22, 0, 30, 30), "2026-10-21"}, // 23:30Z on the 21st
 		"bad date":           {at(time.December, 21, 10, 0, 30), "21-12-2026"},
+	}
+	// America/St_Johns fell back at 00:01 NDT on 2009-11-01 to 23:01 NST on
+	// 2009-10-31: 02:30Z (00:00 NDT on the 1st) for 30 minutes ends at 23:30
+	// on the 31st.
+	stJohns, _ := time.LoadLocation("America/St_Johns")
+	rollback := validSlotReservation()
+	rollback.StartsAt = time.Date(2009, time.November, 1, 2, 30, 0, 0, time.UTC)
+	if err := rollback.ValidateLocalDay("2009-11-01", stJohns); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("clock rollback: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+	// 23:50 NDT on 2009-10-31 (02:20Z) for 20 minutes passes midnight and,
+	// after the fall-back, ends at 23:10 NST on the 31st again.
+	forwardAndBack := validSlotReservation()
+	forwardAndBack.StartsAt = time.Date(2009, time.November, 1, 2, 20, 0, 0, time.UTC)
+	forwardAndBack.Minutes = 20
+	if err := forwardAndBack.ValidateLocalDay("2009-10-31", stJohns); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("midnight passed before a rollback: error = %v, want ErrInvalidRecurringRequest", err)
 	}
 	for name, c := range invalid {
 		if err := c.v.ValidateLocalDay(c.date, dublin); !errors.Is(err, ErrInvalidRecurringRequest) {

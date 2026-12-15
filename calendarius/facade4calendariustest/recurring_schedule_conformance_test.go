@@ -17,16 +17,19 @@ import (
 // conformance suite is satisfiable.
 type referenceRecurringFacade struct {
 	happenings map[string]*referenceRecurring
+	// reserved and released are keyed by happeningID/slotID/date: they live
+	// at day level, independent of the Happening.
+	reserved map[string][]calendariusmodels.SlotReservation
+	released map[string]bool // happeningID/slotID/date/holder/requestID
 }
 
 type referenceRecurring struct {
 	request     calendariusmodels.CreateRecurringHappeningRequest
 	fingerprint string
 	active      bool
-	cancelled   map[string]bool                                // slotID/date
-	moved       map[string]time.Time                           // slotID/date
-	applied     map[string]bool                                // slotID/date/requestID and participants/requestID
-	reserved    map[string][]calendariusmodels.SlotReservation // slotID/date
+	cancelled   map[string]bool      // slotID/date
+	moved       map[string]time.Time // slotID/date
+	applied     map[string]bool      // slotID/date/requestID and participants/requestID
 }
 
 var _ facade4calendarius.RecurringScheduleFacade = (*referenceRecurringFacade)(nil)
@@ -59,7 +62,6 @@ func (f *referenceRecurringFacade) CreateRecurringHappening(_ context.Context, u
 	f.happenings[result.HappeningID] = &referenceRecurring{
 		request: request, fingerprint: request.Fingerprint(), active: true,
 		cancelled: map[string]bool{}, moved: map[string]time.Time{}, applied: map[string]bool{},
-		reserved: map[string][]calendariusmodels.SlotReservation{},
 	}
 	return result, nil
 }
@@ -183,8 +185,8 @@ func (f *referenceRecurringFacade) ReserveSlot(_ context.Context, userID, spaceI
 	if err = reservation.ValidateLocalDay(localDate, loc); err != nil {
 		return err
 	}
-	key := slotID + "/" + localDate
-	for _, existing := range h.reserved[key] {
+	key := happeningID + "/" + slotID + "/" + localDate
+	for _, existing := range f.reserved[key] {
 		if existing.Holder == reservation.Holder && existing.RequestID == reservation.RequestID {
 			if existing.SameInterval(reservation) {
 				return nil
@@ -192,14 +194,21 @@ func (f *referenceRecurringFacade) ReserveSlot(_ context.Context, userID, spaceI
 			return facade4calendarius.ErrRequestIDConflict
 		}
 	}
-	for _, existing := range h.reserved[key] {
-		if existing.Holder != reservation.Holder && existing.Overlaps(reservation) {
-			return facade4calendarius.ErrSlotTaken
+	if f.released[key+"/"+reservation.Holder+"/"+reservation.RequestID] {
+		return nil // released: a late retry holds nothing
+	}
+	// The reference checks every stored reservation, a superset of the
+	// three day records a provider must check.
+	for _, list := range f.reserved {
+		for _, existing := range list {
+			if reservation.Conflicts(existing) {
+				return facade4calendarius.ErrSlotTaken
+			}
 		}
 	}
 	reservation.StartsAt = reservation.StartsAt.UTC()
-	h.reserved[key] = append(h.reserved[key], reservation)
-	slices.SortFunc(h.reserved[key], calendariusmodels.CompareSlotReservations)
+	f.reserved[key] = append(f.reserved[key], reservation)
+	slices.SortFunc(f.reserved[key], calendariusmodels.CompareSlotReservations)
 	return nil
 }
 
@@ -216,18 +225,16 @@ func (f *referenceRecurringFacade) ReleaseSlotReservation(_ context.Context, use
 	if _, err := time.Parse(time.DateOnly, localDate); err != nil || slotID == "" {
 		return calendariusmodels.ErrInvalidRecurringRequest
 	}
-	h := f.happenings[happeningID]
-	if h == nil {
-		return facade4calendarius.ErrRecurringHappeningNotFound
-	}
-	key := slotID + "/" + localDate
-	kept := h.reserved[key][:0]
-	for _, existing := range h.reserved[key] {
-		if existing.Holder != holder || existing.RequestID != requestID {
-			kept = append(kept, existing)
+	key := happeningID + "/" + slotID + "/" + localDate
+	kept := f.reserved[key][:0]
+	for _, existing := range f.reserved[key] {
+		if existing.Holder == holder && existing.RequestID == requestID {
+			f.released[key+"/"+holder+"/"+requestID] = true
+			continue
 		}
+		kept = append(kept, existing)
 	}
-	h.reserved[key] = kept
+	f.reserved[key] = kept
 	return nil
 }
 
@@ -271,7 +278,7 @@ func (f *referenceRecurringFacade) ExpandOccurrences(_ context.Context, _, happe
 				Start: start, End: start.Add(time.Duration(slot.DurationMinutes) * time.Minute),
 				HappeningID: happeningID, SlotID: h.request.SlotID(i), LocalDate: day.Format(time.DateOnly),
 				OriginalStart: original, Cancelled: h.cancelled[key], Rescheduled: moved,
-				Reservations: slices.Clone(h.reserved[key]),
+				Reservations: slices.Clone(f.reserved[happeningID+"/"+key]),
 			})
 			if len(result[len(result)-1].Reservations) == 0 {
 				result[len(result)-1].Reservations = nil
@@ -289,7 +296,11 @@ func (f *referenceRecurringFacade) ExpandOccurrences(_ context.Context, _, happe
 
 func TestRunRecurringScheduleFacadeConformance(t *testing.T) {
 	RunRecurringScheduleFacadeConformance(t, func(*testing.T) facade4calendarius.RecurringScheduleFacade {
-		return &referenceRecurringFacade{happenings: map[string]*referenceRecurring{}}
+		return &referenceRecurringFacade{
+			happenings: map[string]*referenceRecurring{},
+			reserved:   map[string][]calendariusmodels.SlotReservation{},
+			released:   map[string]bool{},
+		}
 	})
 }
 
