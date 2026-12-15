@@ -21,6 +21,11 @@ func validSlotReservation() SlotReservation {
 	}
 }
 
+func newYorkForTest() *time.Location {
+	newYork, _ := time.LoadLocation("America/New_York")
+	return newYork
+}
+
 func dublinForTest() *time.Location {
 	dublin, _ := time.LoadLocation("Europe/Dublin")
 	return dublin
@@ -43,6 +48,11 @@ func TestSlotReservation_Validate(t *testing.T) {
 		"resource @space":  func(v *SlotReservation) { v.Resource.ItemID = "c_ana@ops" },
 		"resource path":    func(v *SlotReservation) { v.Resource.ItemID = "c/ana" },
 		"non-ASCII ID":     func(v *SlotReservation) { v.Resource.ItemID = "c_é" },
+		"after year 9999": func(v *SlotReservation) {
+			v.StartsAt = time.Date(9999, time.December, 31, 20, 0, 0, 0, newYorkForTest())
+		},
+		"ends after 9999":  func(v *SlotReservation) { v.StartsAt = time.Date(9999, time.December, 31, 23, 50, 0, 0, time.UTC) },
+		"before year 0001": func(v *SlotReservation) { v.StartsAt = time.Date(0, time.December, 31, 23, 0, 0, 0, time.UTC) },
 		"LMT seconds":      func(v *SlotReservation) { v.StartsAt = time.Date(1900, time.January, 1, 18, 0, 0, 0, dublinForTest()) },
 		"LMT seconds, UTC": func(v *SlotReservation) {
 			v.StartsAt = time.Date(1900, time.January, 1, 18, 0, 0, 0, dublinForTest()).UTC()
@@ -235,5 +245,36 @@ func TestSlotReservation_ValidateLocalDay_ZoneBoundsWithoutProgress(t *testing.T
 	outAndBack.Minutes = 75
 	if err := outAndBack.ValidateLocalDay("2009-11-01", stJohns); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Errorf("stuck bounds, leaves the local date: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+}
+
+func TestSlotReservation_ValidateLocalDay_StepBudget(t *testing.T) {
+	stuck := zoneBounds
+	defer func() { zoneBounds = stuck }()
+	day := validSlotReservation()
+	day.StartsAt, day.Minutes = time.Date(2026, time.December, 21, 0, 0, 0, 0, time.UTC), RecurringDurationMaxMinutes
+
+	// One second forward, then stuck: 1441 steps for 1440 minutes, within
+	// the budget.
+	calls := 0
+	zoneBounds = func(t time.Time) (time.Time, time.Time) {
+		if calls++; calls == 1 {
+			return t, t.Add(time.Second)
+		}
+		return t, t
+	}
+	if err := day.ValidateLocalDay("2026-12-21", time.UTC); err != nil {
+		t.Fatalf("one second, then stuck: %v", err)
+	}
+	// One nanosecond forward every time: the budget runs out.
+	zoneBounds = func(t time.Time) (time.Time, time.Time) { return t, t.Add(time.Nanosecond) }
+	if err := day.ValidateLocalDay("2026-12-21", time.UTC); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Fatalf("crawling bounds: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+}
+
+func TestSlotReservation_ValidateLocalDay_NilLocation(t *testing.T) {
+	if err := validSlotReservation().ValidateLocalDay("2026-12-21", nil); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Fatalf("nil location: error = %v, want ErrInvalidRecurringRequest", err)
 	}
 }

@@ -91,6 +91,10 @@ func (v SlotReservation) Validate() error {
 	if v.Minutes <= 0 || v.Minutes > RecurringDurationMaxMinutes {
 		return invalidRecurring("reservation minutes must be 1..%d", RecurringDurationMaxMinutes)
 	}
+	// Firestore timestamps cover UTC years 0001..9999.
+	if first, last := v.StartsAt.UTC(), v.End().UTC().Add(-time.Nanosecond); first.Year() < 1 || last.Year() > 9999 {
+		return invalidRecurring("reservation must lie in UTC years 0001..9999, got %s for %d minutes", first.Format(time.RFC3339), v.Minutes)
+	}
 	if err := ValidateSlotReservationResource(v.Resource); err != nil {
 		return err
 	}
@@ -103,12 +107,19 @@ func (v SlotReservation) Validate() error {
 // zoneBounds is time.Time.ZoneBounds, a seam for tests.
 var zoneBounds = time.Time.ZoneBounds
 
+// localDayWalkExtraSteps is what ValidateLocalDay allows beyond one step per
+// minute of the reservation: real zone periods end at most a few times a day.
+const localDayWalkExtraSteps = 8
+
 // ValidateLocalDay checks that every instant of the reservation is on
 // localDate (YYYY-MM-DD, years 0001..9999) in loc, so it neither starts nor
 // ends on another date, and does not pass through another date in between
 // when the clock changes (e.g. a rollback across midnight). Every error wraps
-// ErrInvalidRecurringRequest.
+// ErrInvalidRecurringRequest, including a nil loc.
 func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) error {
+	if loc == nil {
+		return invalidRecurring("a time zone is required")
+	}
 	day, err := time.Parse(time.DateOnly, localDate)
 	if err != nil {
 		return invalidRecurring("localDate must be YYYY-MM-DD")
@@ -120,10 +131,15 @@ func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) 
 	// the instant: a period's part of the interval is on localDate exactly
 	// when its first and last instants are. Walk the periods it spans; when a
 	// toolchain reports a period end that does not move forward (Go before
-	// 1.27.5 does around leap years), step one minute instead, so the walk
-	// always ends (at most RecurringDurationMaxMinutes steps).
+	// 1.27.5 does around leap years), step one minute instead. A hard step
+	// budget (one per minute plus localDayWalkExtraSteps) refuses whatever a
+	// misbehaving zone source still makes too long, so the walk always ends.
 	start, end := v.StartsAt.UTC(), v.End().UTC()
-	for from := start; from.Before(end); {
+	budget := v.Minutes + localDayWalkExtraSteps
+	for from := start; from.Before(end); budget-- {
+		if budget == 0 {
+			return invalidRecurring("reservation spans more zone periods than %d minutes can in %s", v.Minutes, loc)
+		}
 		to := end
 		switch _, next := zoneBounds(from.In(loc)); {
 		case next.IsZero() || !next.Before(end):
