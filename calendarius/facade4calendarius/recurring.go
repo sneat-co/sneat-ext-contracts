@@ -43,6 +43,9 @@ var (
 	// ErrOccurrenceNotFound is returned when the (slot, local date) pair is
 	// not an occurrence produced by the recurrence rule.
 	ErrOccurrenceNotFound = errors.New("occurrence not found")
+	// ErrSlotTaken is returned when a reservation overlaps another holder's
+	// reservation of the same occurrence.
+	ErrSlotTaken = errors.New("slot is taken")
 )
 
 // RecurringScheduleFacade creates and mutates recurring weekly Happenings
@@ -105,5 +108,38 @@ type RecurringScheduleFacade interface {
 	CancelHappening(
 		ctx context.Context,
 		userID, spaceID, happeningID, reason, requestID string,
+	) error
+
+	// ReserveSlot holds reservation.StartsAt for reservation.Minutes on one
+	// occurrence, identified by its ORIGINAL local date in the slot's zone.
+	// The reservation must lie on that local date and not cross local
+	// midnight (calendariusmodels.SlotReservation.ValidateLocalDay); it is not
+	// required to lie inside the occurrence's own window, and a cancelled
+	// occurrence can still be reserved (callers check availability first).
+	//
+	// The check and the write are one transaction on the occurrence's day, so
+	// concurrent reservations of one Happening and day serialise. An interval
+	// overlapping another holder's reservation returns ErrSlotTaken. A repeat
+	// of (Holder, RequestID) with the same interval is a no-op, with another
+	// interval ErrRequestIDConflict. The same holder may hold more intervals
+	// under other request IDs, overlapping its own (see
+	// calendariusmodels.SlotReservation). A closed Happening returns
+	// ErrRecurringHappeningClosed. Reservations are visible in
+	// ExpandOccurrences as Occurrence.Reservations and do not change
+	// occurrence timing.
+	ReserveSlot(
+		ctx context.Context,
+		userID, spaceID, happeningID, slotID, localDate string,
+		reservation calendariusmodels.SlotReservation,
+	) error
+
+	// ReleaseSlotReservation removes holder's reservation made under
+	// requestID from the occurrence (slotID, localDate). Releasing a
+	// reservation that does not exist is a no-op. It works on a closed
+	// Happening and on a slot or date that is no longer an occurrence, so a
+	// holder can always let go.
+	ReleaseSlotReservation(
+		ctx context.Context,
+		userID, spaceID, happeningID, slotID, localDate, holder, requestID string,
 	) error
 }
