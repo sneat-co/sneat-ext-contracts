@@ -22,5 +22,11 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.{test,spec}.ts'],
+    // Type-level specs (*.spec-d.ts) are checked by tsc, not run.
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.spec-d.ts'],
+      tsconfig: './tsconfig.spec-d.json',
+    },
   },
 });
