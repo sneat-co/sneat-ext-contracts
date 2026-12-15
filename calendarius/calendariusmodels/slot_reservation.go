@@ -21,16 +21,31 @@ const (
 	SlotReservationRequestIDMaxBytes = 100
 	// SlotReservationsPerDayMax caps the reservations stored on one calendar
 	// day record of a Space (all happenings and slots of that local date).
+	// SlotReservationDayBytesMax bounds the record itself: see there for the
+	// budget.
+	SlotReservationsPerDayMax = 200
+	// SlotReservationDayBytesMax is the stored size of a calendar day record
+	// at or above which a provider takes no new reservation on it
+	// (ErrDayReservationCapacity). Releases and ordinary calendar writes are
+	// not limited by it.
 	//
 	// Budget, in Firestore's document size accounting (a string is its UTF-8
-	// length + 1, a field name too, a number or timestamp 8): a reservation
-	// at the limits is about 17 (startsAt) + 16 (minutes) + 118 (resource)
-	// + 227 (holder) + 111 (requestID) = 489 bytes, so 200 take about 98 KB.
-	// A release record is at most about 290 bytes and an occurrence keeps at
-	// most 20 of them besides 20 request IDs of up to 201 bytes (about 10 KB
-	// per occurrence). That leaves over 800 KB of the 1 MiB document for the
-	// day's ordinary cancellations, changes and histories.
-	SlotReservationsPerDayMax = 200
+	// length + 1, a field name too, a number or timestamp 8; a document is at
+	// most 1 MiB): a reservation at the limits is about 17 (startsAt) + 16
+	// (minutes) + 118 (resource) + 227 (holder) + 111 (requestID) = 489
+	// bytes, so SlotReservationsPerDayMax of them take about 98 KB. A release
+	// record at the limits is about 305 bytes, and an occurrence keeps at
+	// most 20 of them (about 6.1 KB) besides 20 request IDs of up to 201
+	// bytes (about 4 KB). Nothing bounds how many occurrences a day record
+	// carries, so release records alone could fill it: one active hold at a
+	// time, 20 releases on each of 175 occurrences are over 1 MiB. Counting
+	// active reservations is therefore not enough, and a provider budgets the
+	// whole record: below 512 KiB it may take a hold, which adds at most one
+	// reservation (about 0.5 KB). Releasing every outstanding hold never
+	// grows the record (a release record is smaller than the reservation it
+	// replaces), so the other half of the document stays for the day's
+	// ordinary cancellations, changes and their histories.
+	SlotReservationDayBytesMax = 512 << 10
 )
 
 // SlotReservation holds the half-open interval [StartsAt, StartsAt+Minutes)
@@ -68,9 +83,11 @@ type SlotReservation struct {
 	Resource coretypes.ItemRef
 	// Holder is the Sneat linkage reference of what holds the interval, in
 	// the reservation's Space, e.g. {ExtID: "commitius", Collection:
-	// "cmSessions", ItemID: "ab12"}. Two holders are the same only when all
-	// three parts are equal, so products that own their holders' module
-	// never share a holder by accident.
+	// "orders", ItemID: "o_ab12"}. Each consumer defines how its own records
+	// map onto a holder (a stable ID of 1..64 ASCII letters, digits or
+	// underscores per part). Two holders are the same only when all three
+	// parts are equal, so products that own their holders' module never
+	// share a holder by accident.
 	Holder    coretypes.ItemRef
 	RequestID string
 }

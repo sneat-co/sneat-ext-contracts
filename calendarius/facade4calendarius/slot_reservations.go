@@ -17,9 +17,11 @@ var (
 	// cancelled occurrence (cancelled on its own, by any representation the
 	// provider keeps). Holds made before the cancellation stay until released.
 	ErrOccurrenceCancelled = errors.New("occurrence is cancelled")
-	// ErrDayReservationCapacity is returned when the occurrence's calendar
-	// day already stores calendariusmodels.SlotReservationsPerDayMax
-	// reservations.
+	// ErrDayReservationCapacity is returned for a new hold when the
+	// occurrence's calendar day record already stores
+	// calendariusmodels.SlotReservationsPerDayMax reservations or is at or
+	// above calendariusmodels.SlotReservationDayBytesMax in stored size.
+	// Releases are never refused for capacity.
 	ErrDayReservationCapacity = errors.New("calendar day reservation capacity reached")
 )
 
@@ -51,31 +53,40 @@ type SlotReservationsFacade interface {
 	// zone, and must lie on that local date
 	// (calendariusmodels.SlotReservation.ValidateLocalDay). A slot without a
 	// stored time zone is refused with ErrInvalidRecurringRequest. The
-	// reservation need not lie inside the occurrence's own window. A closed
-	// Happening returns ErrRecurringHappeningClosed.
+	// reservation need not lie inside the occurrence's own window.
 	//
-	// Checks run in this order, all in one transaction:
-	//  1. Replay: (Holder, RequestID) already held on the occurrence with the
-	//     same interval and Resource (SlotReservation.SameHold) returns
-	//     Disposition replayed; with another interval or Resource it is
-	//     ErrRequestIDConflict.
-	//  2. Released: (Holder, RequestID) was released from the occurrence
+	// Checks run in this order, all in one transaction, after the arguments
+	// are validated and userID is authorized:
+	//  1. The Happening and slot exist (ErrRecurringHappeningNotFound) and
+	//     the Happening is not closed (ErrRecurringHappeningClosed).
+	//  2. Replay: (Holder, RequestID) already held on the occurrence's stored
+	//     day record with the same interval and Resource
+	//     (SlotReservation.SameHold) returns Disposition replayed; with another
+	//     interval or Resource it is ErrRequestIDConflict.
+	//  3. Released: (Holder, RequestID) was released from the occurrence
 	//     (remembered among its applied request IDs, at least
 	//     calendariusmodels.RecurringRequestIDHistoryMin release records,
 	//     which never evict request IDs) returns Disposition released and
 	//     holds nothing, so a late retry never resurrects a released hold.
 	//     The caller must not treat the interval as held.
-	//  3. New holds only: a cancelled occurrence returns
+	//  4. New holds only, against the CURRENT schedule: localDate must be an
+	//     occurrence of the slot's recurrence rule (ErrOccurrenceNotFound) and
+	//     the reservation must lie on it in the slot's current zone
+	//     (ErrInvalidRecurringRequest); a cancelled occurrence returns
 	//     ErrOccurrenceCancelled; a Resource that is not a contact of the
 	//     Space, or whose contact record has status "deleted"
 	//     (briefs4contactus.ContactStatusDeleted), returns
 	//     ErrInvalidRecurringRequest (the provider reads the contact through
 	//     the Contactus contract's record envelope; whether the contact may be
-	//     booked, e.g. is a mentor, is the caller's decision); a day that
-	//     already stores calendariusmodels.SlotReservationsPerDayMax
-	//     reservations returns ErrDayReservationCapacity; another holder's
+	//     booked, e.g. is a mentor, is the caller's decision); a full day
+	//     record returns ErrDayReservationCapacity; another holder's
 	//     overlapping reservation of the same Resource returns ErrSlotTaken.
 	//     Otherwise the hold is stored and Disposition is acquired.
+	//
+	// Steps 2 and 3 read only the stored day record, so a retry after the
+	// series changed (another weekday, time or zone) still answers replayed
+	// or released for a hold made before the change, while a new hold on a
+	// date that is no longer an occurrence is refused.
 	//
 	// Blocking is per resource: another holder's overlapping reservation of
 	// the same Resource on ANY happening and slot stored on the Space's day

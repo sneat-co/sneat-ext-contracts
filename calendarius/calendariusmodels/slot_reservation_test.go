@@ -13,7 +13,7 @@ import (
 
 var (
 	testResource = coretypes.ItemRef{ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}
-	testHolder   = coretypes.ItemRef{ExtID: "commitius", Collection: "cmSessions", ItemID: "ab12"}
+	testHolder   = coretypes.ItemRef{ExtID: "commitius", Collection: "orders", ItemID: "o_ab12"}
 )
 
 func validSlotReservation() SlotReservation {
@@ -68,8 +68,8 @@ func TestSlotReservation_Validate(t *testing.T) {
 		"empty holder":     func(v *SlotReservation) { v.Holder = coretypes.ItemRef{} },
 		"no holder module": func(v *SlotReservation) { v.Holder.ExtID = "" },
 		"holder path":      func(v *SlotReservation) { v.Holder.Collection = "cm/sessions" },
-		"holder @space":    func(v *SlotReservation) { v.Holder.ItemID = "ab12@ops" },
-		"spaced holder":    func(v *SlotReservation) { v.Holder.ItemID = " ab12" },
+		"holder @space":    func(v *SlotReservation) { v.Holder.ItemID = "o_ab12@ops" },
+		"spaced holder":    func(v *SlotReservation) { v.Holder.ItemID = " o_ab12" },
 		"long holder":      func(v *SlotReservation) { v.Holder.ItemID = strings.Repeat("h", SlotReservationRefPartMaxBytes+1) },
 		"holder subPath":   func(v *SlotReservation) { v.Holder.SubPath = "x" },
 		"no request ID":    func(v *SlotReservation) { v.RequestID = "" },
