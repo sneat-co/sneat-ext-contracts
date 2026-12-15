@@ -12,10 +12,9 @@ import (
 
 const SourceLinkedDateTaskMaxSafeInteger int64 = 9_007_199_254_740_991
 
-const (
-	CalendariusExtensionID          coretypes.ExtID = "calendarius"
-	CalendariusHappeningsCollection                 = "happenings"
-)
+const CalendariusExtensionID coretypes.ExtID = "calendarius"
+
+const CalendariusHappeningsCollection = "happenings"
 
 type SourceLinkedDateTaskState string
 
