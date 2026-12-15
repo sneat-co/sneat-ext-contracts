@@ -5,11 +5,18 @@ import (
 	"strings"
 	"time"
 
+	core "github.com/sneat-co/sneat-go-core"
 	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
-// SlotReservationHolderMaxBytes bounds a reservation holder (UTF-8 bytes).
-const SlotReservationHolderMaxBytes = 200
+const (
+	// SlotReservationHolderMaxBytes bounds a reservation holder (UTF-8 bytes).
+	SlotReservationHolderMaxBytes = 200
+	// SlotReservationResourceModule and SlotReservationResourceCollection
+	// name what a reservation may hold: a Contactus contact.
+	SlotReservationResourceModule     = "contactus"
+	SlotReservationResourceCollection = "contacts"
+)
 
 // SlotReservation holds the half-open interval [StartsAt, StartsAt+Minutes)
 // of Resource for Holder (an opaque consumer reference, e.g.
@@ -19,8 +26,9 @@ const SlotReservationHolderMaxBytes = 200
 // RecurringScheduleFacade.ReserveSlot for the exact scope).
 //
 // Identity: (Holder, RequestID) identifies a reservation within one
-// occurrence. A repeat of the same pair with the same interval is a no-op; the
-// same pair with another interval is a request ID conflict. A pair that was
+// occurrence. A repeat of the same pair with the same interval and Resource
+// (SameHold) is a no-op; the same pair with another interval or Resource is a
+// request ID conflict. A pair that was
 // released stays used: reserving it again is a no-op that holds nothing, so a
 // consumer uses a fresh request ID for every new attempt. One holder may hold
 // several reservations under different request IDs, and its own reservations
@@ -28,16 +36,18 @@ const SlotReservationHolderMaxBytes = 200
 // releases the old one).
 //
 // A reservation lies on one local day: the occurrence's ORIGINAL local date
-// in the slot's time zone. It starts and ends on that date and never crosses
-// local midnight (an end at exactly the next local midnight is allowed).
+// in the slot's time zone. Every instant of it is on that date, even across a
+// clock change (an end at exactly the next local midnight is allowed).
 type SlotReservation struct {
 	// StartsAt is a whole-minute instant; providers store it in UTC.
 	StartsAt time.Time
 	Minutes  int
-	// Resource is the Sneat linkage reference of what is held, e.g. a
-	// Contactus contact {ExtID: "contactus", Collection: "contacts", ItemID:
-	// "c_ana"}. It lives in the reservation's Space: an "@{spaceID}" suffix
-	// and a SubPath are refused, so one item has exactly one spelling.
+	// Resource is the Sneat linkage reference of the Contactus contact held,
+	// e.g. {ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}. The
+	// contact is in the reservation's Space: an "@{spaceID}" suffix and a
+	// SubPath are refused, so one contact has exactly one spelling. Whether
+	// the contact exists is checked by the provider (RecurringScheduleFacade
+	// .ReserveSlot), not by Validate.
 	Resource  coretypes.ItemRef
 	Holder    string
 	RequestID string
@@ -65,6 +75,12 @@ func (v SlotReservation) SameInterval(other SlotReservation) bool {
 	return v.StartsAt.Equal(other.StartsAt) && v.Minutes == other.Minutes
 }
 
+// SameHold reports whether other holds the same Resource over the same
+// interval as v: a repeat of a reservation with SameHold is a replay.
+func (v SlotReservation) SameHold(other SlotReservation) bool {
+	return v.SameInterval(other) && v.Resource == other.Resource
+}
+
 // Validate rejects a malformed reservation. Every error wraps
 // ErrInvalidRecurringRequest.
 func (v SlotReservation) Validate() error {
@@ -83,25 +99,31 @@ func (v SlotReservation) Validate() error {
 	return ValidateRecurringRequestID(v.RequestID)
 }
 
-// ValidateLocalDay checks that the reservation lies on localDate (YYYY-MM-DD)
-// in loc: it starts on that local date, its last instant is on that local date
-// too (a clock rolled back past midnight does not move it to the day before)
-// and it ends no later than the next local midnight. Every error wraps
+// ValidateLocalDay checks that every instant of the reservation is on
+// localDate (YYYY-MM-DD) in loc, so it neither starts nor ends on another
+// date, and does not pass through another date in between when the clock
+// changes (e.g. a rollback across midnight). Every error wraps
 // ErrInvalidRecurringRequest.
 func (v SlotReservation) ValidateLocalDay(localDate string, loc *time.Location) error {
-	day, err := time.Parse(time.DateOnly, localDate)
-	if err != nil {
+	if _, err := time.Parse(time.DateOnly, localDate); err != nil {
 		return invalidRecurring("localDate must be YYYY-MM-DD")
 	}
-	if got := v.StartsAt.In(loc).Format(time.DateOnly); got != localDate {
-		return invalidRecurring("reservation starts on %s, not on %s in %s", got, localDate, loc)
-	}
-	if got := v.End().Add(-time.Nanosecond).In(loc).Format(time.DateOnly); got != localDate {
-		return invalidRecurring("reservation ends on %s, not on %s in %s", got, localDate, loc)
-	}
-	next := day.AddDate(0, 0, 1)
-	if midnight := ResolveLocalTime(next.Year(), next.Month(), next.Day(), 0, 0, loc); v.End().After(midnight) {
-		return invalidRecurring("reservation crosses local midnight of %s in %s", localDate, loc)
+	// Within one zone period the offset is fixed, so local time rises with
+	// the instant: a period's part of the interval is on localDate exactly
+	// when its first and last instants are. Walk the periods it spans.
+	end := v.End()
+	for from := v.StartsAt; from.Before(end); {
+		to := end
+		if _, next := from.In(loc).ZoneBounds(); !next.IsZero() && next.Before(to) {
+			to = next
+		}
+		for _, t := range [2]time.Time{from, to.Add(-time.Nanosecond)} {
+			if got := t.In(loc).Format(time.DateOnly); got != localDate {
+				return invalidRecurring("reservation is on %s at %s, not on %s in %s",
+					got, t.UTC().Format(time.RFC3339Nano), localDate, loc)
+			}
+		}
+		from = to
 	}
 	return nil
 }
@@ -118,18 +140,21 @@ func CompareSlotReservations(a, b SlotReservation) int {
 	return cmp.Compare(a.RequestID, b.RequestID)
 }
 
-// ValidateSlotReservationResource validates a reservation resource: a valid
-// linkage item reference in the reservation's own Space, without an
-// "@{spaceID}" suffix or a SubPath.
+// ValidateSlotReservationResource validates a reservation resource: a whole
+// Contactus contact in the reservation's own Space, i.e. module "contactus",
+// collection "contacts" and a contact ID of letters, digits and underscores
+// (so no "@{spaceID}" suffix), without a SubPath.
 func ValidateSlotReservationResource(resource coretypes.ItemRef) error {
-	if err := resource.Validate(); err != nil {
-		return invalidRecurring("reservation resource: %v", err)
+	if resource.ExtID != SlotReservationResourceModule || resource.Collection != SlotReservationResourceCollection {
+		return invalidRecurring("reservation resource must be a %s/%s item, got %s/%s",
+			SlotReservationResourceModule, SlotReservationResourceCollection, resource.ExtID, resource.Collection)
+	}
+	if !core.IsAlphanumericOrUnderscore(resource.ItemID) {
+		return invalidRecurring("reservation resource itemID must be a contact ID in the reservation's Space"+
+			" (letters, digits, underscores; no @spaceID suffix), got %q", resource.ItemID)
 	}
 	if resource.SubPath != "" {
-		return invalidRecurring("reservation resource must reference a whole item, not a subPath")
-	}
-	if strings.Contains(resource.ItemID, coretypes.SpaceItemIDSeparator) {
-		return invalidRecurring("reservation resource must be in the reservation's Space: itemID %q has an @spaceID suffix", resource.ItemID)
+		return invalidRecurring("reservation resource must reference a whole contact, not a subPath")
 	}
 	return nil
 }

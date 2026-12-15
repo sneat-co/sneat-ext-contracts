@@ -185,10 +185,13 @@ func (f *referenceRecurringFacade) ReserveSlot(_ context.Context, userID, spaceI
 	if err = reservation.ValidateLocalDay(localDate, loc); err != nil {
 		return err
 	}
+	if !slices.Contains(ConformanceReservationContactIDs, reservation.Resource.ItemID) {
+		return calendariusmodels.ErrInvalidRecurringRequest // no such contact
+	}
 	key := happeningID + "/" + slotID + "/" + localDate
 	for _, existing := range f.reserved[key] {
 		if existing.Holder == reservation.Holder && existing.RequestID == reservation.RequestID {
-			if existing.SameInterval(reservation) {
+			if existing.SameHold(reservation) {
 				return nil
 			}
 			return facade4calendarius.ErrRequestIDConflict
@@ -198,7 +201,7 @@ func (f *referenceRecurringFacade) ReserveSlot(_ context.Context, userID, spaceI
 		return nil // released: a late retry holds nothing
 	}
 	// The reference checks every stored reservation, a superset of the
-	// three day records a provider must check.
+	// five day records a provider must check.
 	for _, list := range f.reserved {
 		for _, existing := range list {
 			if reservation.Conflicts(existing) {

@@ -32,9 +32,13 @@ func TestSlotReservation_Validate(t *testing.T) {
 		"zero minutes":     func(v *SlotReservation) { v.Minutes = 0 },
 		"too many minutes": func(v *SlotReservation) { v.Minutes = RecurringDurationMaxMinutes + 1 },
 		"no resource":      func(v *SlotReservation) { v.Resource = coretypes.ItemRef{} },
-		"resource subPath": func(v *SlotReservation) { v.Resource.SubPath = "/slots" },
-		"bad subPath":      func(v *SlotReservation) { v.Resource.SubPath = "x" },
+		"not contactus":    func(v *SlotReservation) { v.Resource.ExtID = "assetus" },
+		"not contacts":     func(v *SlotReservation) { v.Resource.Collection = "members" },
+		"no contact ID":    func(v *SlotReservation) { v.Resource.ItemID = "" },
 		"resource @space":  func(v *SlotReservation) { v.Resource.ItemID = "c_ana@ops" },
+		"resource path":    func(v *SlotReservation) { v.Resource.ItemID = "c/ana" },
+		"resource subPath": func(v *SlotReservation) { v.Resource.SubPath = "/slots" },
+		"reserved request": func(v *SlotReservation) { v.RequestID = RecurringRequestIDReservedPrefix + "r1" },
 		"empty holder":     func(v *SlotReservation) { v.Holder = "" },
 		"spaced holder":    func(v *SlotReservation) { v.Holder = " h" },
 		"long holder":      func(v *SlotReservation) { v.Holder = strings.Repeat("h", SlotReservationHolderMaxBytes+1) },
@@ -95,6 +99,11 @@ func TestSlotReservation_OverlapsAndInterval(t *testing.T) {
 	if !base.SameInterval(at(10, 0, 30)) || base.SameInterval(at(10, 0, 15)) || base.SameInterval(at(10, 15, 30)) {
 		t.Fatal("SameInterval() mismatch")
 	}
+	otherContact := at(10, 0, 30)
+	otherContact.Resource.ItemID = "c_bob"
+	if !base.SameHold(at(10, 0, 30)) || base.SameHold(otherContact) || base.SameHold(at(10, 0, 15)) {
+		t.Fatal("SameHold() mismatch")
+	}
 }
 
 func TestSlotReservation_ValidateLocalDay(t *testing.T) {
@@ -142,6 +151,24 @@ func TestSlotReservation_ValidateLocalDay(t *testing.T) {
 	forwardAndBack.Minutes = 20
 	if err := forwardAndBack.ValidateLocalDay("2009-10-31", stJohns); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Errorf("midnight passed before a rollback: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+	// 75 minutes from 02:30Z: 00:00-00:01 NDT on the 1st, then 23:01-23:59
+	// NST on the 31st, then 00:00-00:15 NST on the 1st again. It starts and
+	// ends on the 1st but spends 59 minutes on the 31st.
+	outAndBack := validSlotReservation()
+	outAndBack.StartsAt = time.Date(2009, time.November, 1, 2, 30, 0, 0, time.UTC)
+	outAndBack.Minutes = 75
+	if got := outAndBack.End().Add(-time.Nanosecond).In(stJohns).Format(time.DateOnly); got != "2009-11-01" {
+		t.Fatalf("fixture: the last instant is on %s, want back on 2009-11-01", got)
+	}
+	if err := outAndBack.ValidateLocalDay("2009-11-01", stJohns); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("leaves the local date and comes back: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+	// In UTC (no zone periods) a whole day is fine.
+	utcDay := validSlotReservation()
+	utcDay.StartsAt, utcDay.Minutes = time.Date(2026, time.December, 21, 0, 0, 0, 0, time.UTC), RecurringDurationMaxMinutes
+	if err := utcDay.ValidateLocalDay("2026-12-21", time.UTC); err != nil {
+		t.Errorf("whole UTC day: %v", err)
 	}
 	for name, c := range invalid {
 		if err := c.v.ValidateLocalDay(c.date, dublin); !errors.Is(err, ErrInvalidRecurringRequest) {

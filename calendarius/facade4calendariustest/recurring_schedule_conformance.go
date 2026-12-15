@@ -23,8 +23,13 @@ const (
 )
 
 // ConformanceReservationResource is the contact the conformance reservations
-// hold, in the conformance Space.
+// hold, in the conformance Space. ConformanceReservationContactIDs lists the
+// contacts the conformance Space must hold; any other contact ID is missing.
 var ConformanceReservationResource = coretypes.ItemRef{ExtID: "contactus", Collection: "contacts", ItemID: "c_ana"}
+
+// ConformanceReservationContactIDs are the contacts newFacade must seed in
+// RecurringScheduleConformanceSpaceID.
+var ConformanceReservationContactIDs = []string{"c_ana", "c_bob"}
 
 // ConformanceRecurringRequest is the weekly Thursday 18:00 Europe/Dublin
 // availability Happening every conformance subtest starts from.
@@ -43,7 +48,8 @@ func ConformanceRecurringRequest(requestID string) calendariusmodels.CreateRecur
 
 // RunRecurringScheduleFacadeConformance verifies the portable behaviour of a
 // RecurringScheduleFacade. newFacade must return a fresh implementation for
-// each subtest, with the conformance user/space/outsider fixtures seeded.
+// each subtest, with the conformance user/space/outsider fixtures and the
+// ConformanceReservationContactIDs contacts seeded.
 func RunRecurringScheduleFacadeConformance(
 	t *testing.T,
 	newFacade func(t *testing.T) facade4calendarius.RecurringScheduleFacade,
@@ -335,6 +341,8 @@ func RunRecurringScheduleFacadeConformance(
 		withSeconds.StartsAt = withSeconds.StartsAt.Add(time.Second)
 		noResource := reservation(19, 0, 30, "sessions/b", "b1")
 		noResource.Resource.ItemID = ""
+		unknownContact := reservation(19, 0, 30, "sessions/b", "b1")
+		unknownContact.Resource.ItemID = "c_nobody"
 		for name, c := range map[string]struct {
 			r    calendariusmodels.SlotReservation
 			want error
@@ -343,6 +351,9 @@ func RunRecurringScheduleFacadeConformance(
 			"partial overlap":             {reservation(18, 15, 30, "sessions/b", "b1"), facade4calendarius.ErrSlotTaken},
 			"covering":                    {reservation(17, 0, 120, "sessions/b", "b1"), facade4calendarius.ErrSlotTaken},
 			"same request, new interval":  {reservation(18, 0, 45, "sessions/a", "a1"), facade4calendarius.ErrRequestIDConflict},
+			"same request, new resource":  {otherResource(reservation(18, 0, 30, "sessions/a", "a1")), facade4calendarius.ErrRequestIDConflict},
+			"unknown contact":             {unknownContact, calendariusmodels.ErrInvalidRecurringRequest},
+			"reserved request ID":         {reservation(19, 0, 30, "sessions/b", calendariusmodels.RecurringRequestIDReservedPrefix+"b1"), calendariusmodels.ErrInvalidRecurringRequest},
 			"crosses midnight":            {reservation(23, 50, 20, "sessions/b", "b1"), calendariusmodels.ErrInvalidRecurringRequest},
 			"starts on another local day": {nextDay, calendariusmodels.ErrInvalidRecurringRequest},
 			"seconds":                     {withSeconds, calendariusmodels.ErrInvalidRecurringRequest},
@@ -426,6 +437,40 @@ func RunRecurringScheduleFacadeConformance(
 		mine := reservation(18, 0, 30, "sessions/a", "a2")
 		if err = facade.ReserveSlot(ctx, user, space, second, "0", "2026-10-22", mine); err != nil {
 			t.Fatalf("ReserveSlot(same holder elsewhere) error = %v", err)
+		}
+	})
+
+	t.Run("ReservationsBlockTheResourceTwoDayRecordsApart", func(t *testing.T) {
+		facade := newFacade(t)
+		// 2026-12-21 10:15Z-10:45Z is Sunday Dec 20 23:15 in Pacific/Pago_Pago
+		// (UTC-11) and Tuesday Dec 22 00:15 in Pacific/Kiritimati (UTC+14).
+		pagoPago := ConformanceRecurringRequest("create-pago-pago")
+		pagoPago.TimeZone = "Pacific/Pago_Pago"
+		pagoPago.Slots[0].Weekdays = []calendariusmodels.WeekdayCode{calendariusmodels.Sunday}
+		pagoPago.Slots[0].Start = "23:00"
+		west, err := facade.CreateRecurringHappening(ctx, user, space, pagoPago)
+		if err != nil {
+			t.Fatalf("CreateRecurringHappening(Pago Pago) error = %v", err)
+		}
+		kiritimati := ConformanceRecurringRequest("create-kiritimati")
+		kiritimati.TimeZone = "Pacific/Kiritimati"
+		kiritimati.Slots[0].Weekdays = []calendariusmodels.WeekdayCode{calendariusmodels.Tuesday}
+		kiritimati.Slots[0].Start = "00:00"
+		east, err := facade.CreateRecurringHappening(ctx, user, space, kiritimati)
+		if err != nil {
+			t.Fatalf("CreateRecurringHappening(Kiritimati) error = %v", err)
+		}
+		hold := func(holder string) calendariusmodels.SlotReservation {
+			return calendariusmodels.SlotReservation{
+				StartsAt: time.Date(2026, time.December, 21, 10, 15, 0, 0, time.UTC), Minutes: 30,
+				Resource: ConformanceReservationResource, Holder: holder, RequestID: "r1",
+			}
+		}
+		if err = facade.ReserveSlot(ctx, user, space, west.HappeningID, "0", "2026-12-20", hold("sessions/a")); err != nil {
+			t.Fatalf("ReserveSlot(Pago Pago) error = %v", err)
+		}
+		if err = facade.ReserveSlot(ctx, user, space, east.HappeningID, "0", "2026-12-22", hold("sessions/b")); !errors.Is(err, facade4calendarius.ErrSlotTaken) {
+			t.Fatalf("ReserveSlot(Kiritimati) error = %v, want ErrSlotTaken", err)
 		}
 	})
 

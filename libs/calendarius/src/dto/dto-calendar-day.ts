@@ -6,11 +6,11 @@ export interface ICancellation {
   readonly by: IByUser;
 }
 
-/** The linkage reference a reservation holds, e.g. a Contactus contact. */
+/** The linkage reference of the Contactus contact a reservation holds. */
 export interface ISlotReservationResource {
-  readonly module: string; // e.g. 'contactus'
-  readonly collection: string; // e.g. 'contacts'
-  readonly itemID: string; // in the reservation's space, no '@spaceID' suffix
+  readonly module: 'contactus';
+  readonly collection: 'contacts';
+  readonly itemID: string; // a contact in the reservation's space, no '@spaceID' suffix
 }
 
 /**

@@ -119,24 +119,37 @@ type RecurringScheduleFacade interface {
 	// inside the occurrence's own window, and a cancelled occurrence can still
 	// be reserved (callers check availability first).
 	//
+	// The Resource must be a Contactus contact of the Space
+	// (calendariusmodels.ValidateSlotReservationResource) and must exist
+	// there: a provider reads the contact's record (through the Contactus
+	// contract's record envelope) in the same transaction and refuses a
+	// missing contact with ErrInvalidRecurringRequest. Whether the contact may
+	// be booked (e.g. is a mentor) is the caller's decision.
+	//
 	// Blocking is per resource: another holder's overlapping reservation of
 	// the same Resource on ANY happening and slot stored on the Space's day
-	// records for localDate-1, localDate and localDate+1 returns ErrSlotTaken.
-	// Day records are keyed by each happening's own local date, so this covers
-	// happenings in zones whose local dates for one instant differ by at most
-	// one day. Those three records are read and the reservation written in one
-	// transaction, so concurrent reservations of one resource serialise.
+	// records for localDate-2 .. localDate+2 returns ErrSlotTaken. Day records
+	// are keyed by each happening's own local date. Two overlapping
+	// reservations share an instant t, and each lies wholly on its own local
+	// date, so their dates are the dates of t in their zones; UTC offsets are
+	// within (-24h, +24h) (tzdata's extremes are about -15:56 and +15:13, today
+	// -12:00 and +14:00), so they differ by less than 48h and the dates by at
+	// most 2 days. Those five records (fewer at the ends of the calendar) are
+	// read and the reservation written in one transaction, so concurrent
+	// reservations of one resource serialise.
 	//
-	// A repeat of (Holder, RequestID) with the same interval is a no-op, with
-	// another interval ErrRequestIDConflict. A released (Holder, RequestID)
-	// stays remembered on the occurrence (within the provider's applied
-	// request ID history, at least calendariusmodels.RecurringRequestIDHistoryMin
-	// entries) and reserving it again is a no-op that holds nothing, so a late
-	// retry never resurrects a released hold. The same holder may hold more
-	// intervals under other request IDs, overlapping its own. A closed
-	// Happening returns ErrRecurringHappeningClosed. Reservations are visible
-	// in ExpandOccurrences as Occurrence.Reservations and do not change
-	// occurrence timing.
+	// A repeat of (Holder, RequestID) with the same interval and Resource
+	// (SlotReservation.SameHold) is a no-op; with another interval or Resource
+	// it is ErrRequestIDConflict. A released (Holder, RequestID) stays
+	// remembered on the occurrence (within the provider's applied request ID
+	// history, at least calendariusmodels.RecurringRequestIDHistoryMin entries;
+	// request IDs never start with RecurringRequestIDReservedPrefix, so these
+	// records never collide with them) and reserving it again is a no-op that
+	// holds nothing, so a late retry never resurrects a released hold. The
+	// same holder may hold more intervals under other request IDs, overlapping
+	// its own. A closed Happening returns ErrRecurringHappeningClosed.
+	// Reservations are visible in ExpandOccurrences as
+	// Occurrence.Reservations and do not change occurrence timing.
 	ReserveSlot(
 		ctx context.Context,
 		userID, spaceID, happeningID, slotID, localDate string,

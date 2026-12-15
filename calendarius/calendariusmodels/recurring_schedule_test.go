@@ -131,6 +131,12 @@ func TestResolveLocalTime_DST(t *testing.T) {
 }
 
 func TestRecurringValidators(t *testing.T) {
+	if err := ValidateRecurringRequestID(RecurringRequestIDReservedPrefix + "x"); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Fatalf("reserved prefix: error = %v", err)
+	}
+	if err := ValidateRecurringRequestID("x" + RecurringRequestIDReservedPrefix); err != nil {
+		t.Fatalf("prefix inside an ID: error = %v", err)
+	}
 	if err := ValidateRecurringRequestID(strings.Repeat("x", RecurringRequestIDMaxBytes+1)); !errors.Is(err, ErrInvalidRecurringRequest) {
 		t.Fatalf("long request ID: %v", err)
 	}

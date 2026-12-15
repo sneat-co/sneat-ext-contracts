@@ -56,13 +56,17 @@ const (
 
 // Limits of the recurring-schedule contract (UTF-8 byte limits).
 const (
-	RecurringRequestIDMaxBytes     = 200
-	RecurringTitleMaxBytes         = 100
-	RecurringReasonMaxBytes        = 10000
-	RecurringSlotsMax              = 50
-	RecurringParticipantsMax       = 100
-	RecurringParticipantIDMaxBytes = 200
-	RecurringSlotIDMaxBytes        = 50
+	RecurringRequestIDMaxBytes = 200
+	// RecurringRequestIDReservedPrefix starts the entries a provider records
+	// next to applied request IDs (e.g. released reservations); request IDs
+	// may not start with it, so the two never collide.
+	RecurringRequestIDReservedPrefix = "~"
+	RecurringTitleMaxBytes           = 100
+	RecurringReasonMaxBytes          = 10000
+	RecurringSlotsMax                = 50
+	RecurringParticipantsMax         = 100
+	RecurringParticipantIDMaxBytes   = 200
+	RecurringSlotIDMaxBytes          = 50
 	// RecurringDurationMaxMinutes bounds one occurrence (or availability
 	// window) to a single day.
 	RecurringDurationMaxMinutes = 24 * 60
@@ -218,6 +222,9 @@ func (v CreateRecurringHappeningRequest) Fingerprint() string {
 func ValidateRecurringRequestID(requestID string) error {
 	if strings.TrimSpace(requestID) == "" || len(requestID) > RecurringRequestIDMaxBytes {
 		return invalidRecurring("requestID is required and must be at most %d bytes", RecurringRequestIDMaxBytes)
+	}
+	if strings.HasPrefix(requestID, RecurringRequestIDReservedPrefix) {
+		return invalidRecurring("requestID must not start with %q: that prefix is reserved for provider bookkeeping", RecurringRequestIDReservedPrefix)
 	}
 	return nil
 }
