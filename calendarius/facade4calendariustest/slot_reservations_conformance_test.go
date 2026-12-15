@@ -172,6 +172,13 @@ func (f *referenceSlotReservations) ListSlotReservations(_ context.Context, spac
 	return result, nil
 }
 
+func (f *referenceSlotReservations) DeleteHappeningRecord(_ context.Context, spaceID, happeningID string) error {
+	if h := f.happenings[happeningID]; h != nil && h.spaceID == spaceID {
+		delete(f.happenings, happeningID)
+	}
+	return nil
+}
+
 func TestRunSlotReservationsFacadeConformance(t *testing.T) {
 	RunSlotReservationsFacadeConformance(t, func(*testing.T) SlotReservationsConformanceFacade {
 		return &referenceSlotReservations{

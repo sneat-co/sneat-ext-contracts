@@ -38,18 +38,24 @@ func ConformanceReservationHolder(itemID string) coretypes.ItemRef {
 }
 
 // SlotReservationsConformanceFacade is what the reservation suite drives: the
-// recurring schedule (to create and change occurrences) and the reservations.
+// recurring schedule (to create and change occurrences), the reservations and
+// one test hook.
 type SlotReservationsConformanceFacade interface {
 	facade4calendarius.RecurringScheduleFacade
 	facade4calendarius.SlotReservationsFacade
+	// DeleteHappeningRecord is a test hook: it removes the Happening's own
+	// record from spaceID as an out-of-band delete would, and leaves the
+	// reservations stored on day records as they are.
+	DeleteHappeningRecord(ctx context.Context, spaceID, happeningID string) error
 }
 
 // RunSlotReservationsFacadeConformance verifies the portable behaviour of a
 // SlotReservationsFacade. newFacade must return a fresh implementation for
 // each subtest, with the RecurringScheduleFacade fixtures, the
 // ConformanceReservationContactIDs contacts and the deleted
-// ConformanceDeletedContactID contact seeded, and ConformanceSecondSpaceID
-// seeded with the same member and active contacts.
+// ConformanceDeletedContactID contact seeded, ConformanceSecondSpaceID
+// seeded with the same member and active contacts, and the
+// DeleteHappeningRecord test hook.
 func RunSlotReservationsFacadeConformance(
 	t *testing.T,
 	newFacade func(t *testing.T) SlotReservationsConformanceFacade,
@@ -204,33 +210,47 @@ func RunSlotReservationsFacadeConformance(
 	})
 
 	t.Run("RetryAfterTheHappeningClosedStillAnswers", func(t *testing.T) {
-		facade := newFacade(t)
-		id := create(t, facade, ConformanceRecurringRequest("create-retry-closed"))
-		held, released := reservation(18, 0, 30, "a", "a1"), reservation(19, 0, 30, "b", "b1")
-		mustReserve(t, facade, id, held, calendariusmodels.SlotReservationAcquired)
-		mustReserve(t, facade, id, released, calendariusmodels.SlotReservationAcquired)
-		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
-			t.Fatalf("ReleaseSlotReservation() error = %v", err)
+		for name, c := range map[string]struct {
+			close  func(facade SlotReservationsConformanceFacade, id string) error
+			newErr error
+		}{
+			"cancelled": {func(facade SlotReservationsConformanceFacade, id string) error {
+				return facade.CancelHappening(ctx, user, space, id, "closed", "close")
+			}, facade4calendarius.ErrRecurringHappeningClosed},
+			"deleted": {func(facade SlotReservationsConformanceFacade, id string) error {
+				return facade.DeleteHappeningRecord(ctx, space, id)
+			}, facade4calendarius.ErrRecurringHappeningNotFound},
+		} {
+			t.Run(name, func(t *testing.T) {
+				facade := newFacade(t)
+				id := create(t, facade, ConformanceRecurringRequest("create-retry-closed"))
+				held, released := reservation(18, 0, 30, "a", "a1"), reservation(19, 0, 30, "b", "b1")
+				mustReserve(t, facade, id, held, calendariusmodels.SlotReservationAcquired)
+				mustReserve(t, facade, id, released, calendariusmodels.SlotReservationAcquired)
+				if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, released.Holder, released.RequestID); err != nil {
+					t.Fatalf("ReleaseSlotReservation() error = %v", err)
+				}
+				if err := c.close(facade, id); err != nil {
+					t.Fatalf("closing the Happening: %v", err)
+				}
+				// A retry whose response was lost still learns what it holds;
+				// a new hold is refused.
+				mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReplayed)
+				mustReserve(t, facade, id, released, calendariusmodels.SlotReservationReleased)
+				if got, err := reserve(facade, id, reservation(20, 0, 30, "c", "c1")); !errors.Is(err, c.newErr) || got != "" {
+					t.Fatalf("ReserveSlot(new) = (%q, %v), want %v", got, err, c.newErr)
+				}
+				changed := held
+				changed.Minutes = 45
+				if got, err := reserve(facade, id, changed); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) || got != "" {
+					t.Fatalf("ReserveSlot(changed) = (%q, %v), want ErrRequestIDConflict", got, err)
+				}
+				if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, held.Holder, held.RequestID); err != nil {
+					t.Fatalf("ReleaseSlotReservation(after close) error = %v", err)
+				}
+				mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReleased)
+			})
 		}
-		if err := facade.CancelHappening(ctx, user, space, id, "closed", "close"); err != nil {
-			t.Fatalf("CancelHappening() error = %v", err)
-		}
-		// A retry whose response was lost still learns what it holds; a new
-		// hold is refused.
-		mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReplayed)
-		mustReserve(t, facade, id, released, calendariusmodels.SlotReservationReleased)
-		if got, err := reserve(facade, id, reservation(20, 0, 30, "c", "c1")); !errors.Is(err, facade4calendarius.ErrRecurringHappeningClosed) || got != "" {
-			t.Fatalf("ReserveSlot(new, closed) = (%q, %v), want ErrRecurringHappeningClosed", got, err)
-		}
-		changed := held
-		changed.Minutes = 45
-		if got, err := reserve(facade, id, changed); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) || got != "" {
-			t.Fatalf("ReserveSlot(changed, closed) = (%q, %v), want ErrRequestIDConflict", got, err)
-		}
-		if err := facade.ReleaseSlotReservation(ctx, user, space, id, "0", date, held.Holder, held.RequestID); err != nil {
-			t.Fatalf("ReleaseSlotReservation(closed) error = %v", err)
-		}
-		mustReserve(t, facade, id, held, calendariusmodels.SlotReservationReleased)
 	})
 
 	t.Run("HoldsLieOnTheOriginalLocalDate", func(t *testing.T) {
