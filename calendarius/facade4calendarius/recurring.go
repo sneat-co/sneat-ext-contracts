@@ -44,7 +44,8 @@ var (
 	// not an occurrence produced by the recurrence rule.
 	ErrOccurrenceNotFound = errors.New("occurrence not found")
 	// ErrSlotTaken is returned when a reservation overlaps another holder's
-	// reservation of the same occurrence.
+	// reservation of the same contact (resource), on any happening, slot or
+	// nearby local date.
 	ErrSlotTaken = errors.New("slot is taken")
 )
 
@@ -53,8 +54,9 @@ var (
 //
 // userID is the acting principal; providers authorize it against spaceID
 // before revealing or mutating anything (facade.ErrUnauthorized-compatible
-// errors are mapped to ErrEventHappeningUnauthorized). Validation failures
-// wrap calendariusmodels.ErrInvalidRecurringRequest.
+// errors are mapped to ErrEventHappeningUnauthorized); a blank userID is
+// such an error, never a panic. Validation failures wrap
+// calendariusmodels.ErrInvalidRecurringRequest.
 //
 // Idempotency: CreateRecurringHappening derives the Happening ID from
 // (spaceID, RequestID) and stores the payload fingerprint, so a replay returns

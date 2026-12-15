@@ -531,39 +531,48 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("MalformedSpaceIDIsAnErrorNotAPanic", func(t *testing.T) {
+	t.Run("MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", func(t *testing.T) {
 		facade := newFacade(t)
-		const bad = "bad-space"
+		id := create(t, facade, "create-blank-user")
 		held := reservation(18, 0, 30, "sessions/a", "a1")
-		calls := map[string]func() error{
-			"create": func() error {
-				_, err := facade.CreateRecurringHappening(ctx, user, bad, ConformanceRecurringRequest("create-bad-space"))
-				return err
-			},
-			"cancel occurrence": func() error {
-				return facade.CancelOccurrence(ctx, user, bad, "h", "0", "2026-10-22", "", "r1")
-			},
-			"reschedule": func() error {
-				return facade.RescheduleOccurrence(ctx, user, bad, "h", "0", "2026-10-22", held.StartsAt, "r1")
-			},
-			"participants": func() error { return facade.SetParticipants(ctx, user, bad, "h", nil, "r1") },
-			"cancel":       func() error { return facade.CancelHappening(ctx, user, bad, "h", "closed", "r1") },
-			"reserve":      func() error { return facade.ReserveSlot(ctx, user, bad, "h", "0", "2026-10-22", held) },
-			"release": func() error {
-				return facade.ReleaseSlotReservation(ctx, user, bad, "h", "0", "2026-10-22", "sessions/a", "a1")
-			},
+		cases := []struct{ userID, spaceID, happeningID string }{
+			{user, "bad-space", "h"},
+			{"", space, id},
+			{"  ", space, id},
 		}
-		for name, call := range calls {
-			func() {
-				defer func() {
-					if p := recover(); p != nil {
-						t.Errorf("%s: panicked: %v", name, p)
+		for _, c := range cases {
+			calls := map[string]func() error{
+				"create": func() error {
+					_, err := facade.CreateRecurringHappening(ctx, c.userID, c.spaceID, ConformanceRecurringRequest("create-bad-actor"))
+					return err
+				},
+				"cancel occurrence": func() error {
+					return facade.CancelOccurrence(ctx, c.userID, c.spaceID, c.happeningID, "0", "2026-10-22", "", "r1")
+				},
+				"reschedule": func() error {
+					return facade.RescheduleOccurrence(ctx, c.userID, c.spaceID, c.happeningID, "0", "2026-10-22", held.StartsAt, "r1")
+				},
+				"participants": func() error { return facade.SetParticipants(ctx, c.userID, c.spaceID, c.happeningID, nil, "r1") },
+				"cancel":       func() error { return facade.CancelHappening(ctx, c.userID, c.spaceID, c.happeningID, "closed", "r1") },
+				"reserve": func() error {
+					return facade.ReserveSlot(ctx, c.userID, c.spaceID, c.happeningID, "0", "2026-10-22", held)
+				},
+				"release": func() error {
+					return facade.ReleaseSlotReservation(ctx, c.userID, c.spaceID, c.happeningID, "0", "2026-10-22", "sessions/a", "a1")
+				},
+			}
+			for name, call := range calls {
+				func() {
+					defer func() {
+						if p := recover(); p != nil {
+							t.Errorf("%s by %q in %q: panicked: %v", name, c.userID, c.spaceID, p)
+						}
+					}()
+					if err := call(); err == nil {
+						t.Errorf("%s by %q in %q: no error", name, c.userID, c.spaceID)
 					}
 				}()
-				if err := call(); err == nil {
-					t.Errorf("%s: no error for space ID %q", name, bad)
-				}
-			}()
+			}
 		}
 	})
 
