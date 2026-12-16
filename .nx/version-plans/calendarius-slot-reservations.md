@@ -86,7 +86,9 @@ it would be about 8,000. The ordinary
 calendar data on the same record is not bounded per day: an occurrence with a
 cancellation and 20 applied request IDs is about 41 entries, more with a time
 change, and nothing limits how many occurrences one Space adjusts on one
-date; that is unchanged from before reservations.
+date (nor is Firestore's 8 MiB of index data per document); that is
+unchanged from before reservations, and expired leases add nothing lasting
+because ordinary writes may prune them too.
 
 Behaviour changes for existing callers:
 `ValidateRecurringRequestID` refuses request IDs that are not valid UTF-8 or
