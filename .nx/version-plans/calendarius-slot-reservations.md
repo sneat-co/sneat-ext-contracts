@@ -34,13 +34,18 @@ retry acquires under a new LeaseID), a committed confirm refusal
 `ErrSlotReservationExpired`, a committed release `absent`). Refusals are
 final for the exact key quoted (Space, Happening, slot, original local
 date, holder, requestID, LeaseID). Consumers bind each order durably to
-that key and quote it unchanged, never release a confirmed acquisition
-while capture or settlement is uncertain (a timed-out capture may still
-land), release it only on definitive payment evidence (authorisation
-voided or payment refunded), recover after process failure in both
-directions (a confirm that committed before a crash is found and captured
-or voided), and reconcile uncertain outcomes by retrying; CommittedMe's
-obligations are in commitius `one-off-goal-session.md` lines 137-144. `RecurringScheduleFacade` and `Occurrence` are
+that key and quote it unchanged; decide abandonment against authorisation
+once, durably and mutually exclusively, before any release (once
+abandonment wins a later authorisation is voided and never captured; once
+authorisation wins nothing abandons it); never release a confirmed
+acquisition while capture or settlement is uncertain (a timed-out capture
+may still land), and release an abandoned one only on definitive payment
+evidence (authorisation voided or a completed full refund; a reschedule of
+a settled booking releases the old acquisition without a refund); recover
+after process failure by resuming the winning decision in both directions;
+and reconcile uncertain outcomes by retrying. CommittedMe's obligations
+are in commitius `one-off-goal-session.md`, section "Open design
+defects", items B2 and B3. `RecurringScheduleFacade` and `Occurrence` are
 unchanged, so existing implementations keep compiling.
 
 `calendariusmodels.SlotReservation` holds a Contactus contact (`Resource`)
@@ -113,7 +118,10 @@ nothing in the occurrence's request IDs. Calendarius counts a record's
 entries with an upper bound (the fields of maps inside arrays counted as if
 indexed) and refuses new holds from 30,000: a hold adds at most 41 by that
 count, 200 holds at the limits 7,404, and the headroom after the last hold
-is about 160 fully loaded occurrence adjustments (61 each). The ordinary
+is about 160 occurrence adjustments with a cancellation, a time change and
+20 request IDs (61 each; an illustrative figure: richer adjustments, e.g.
+a reschedule that keeps the duration and weekdays, take more, so fewer
+fit). The ordinary
 calendar data on the same record is not bounded per day (nothing limits
 how many occurrences one Space adjusts on one date), so ordinary writes can
 still approach 40,000, and Firestore's 8 MiB of index data per document, by

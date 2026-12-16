@@ -102,33 +102,48 @@ type SlotReservationsFacade interface {
 	//
 	// Consumer obligations (see Outcomes below; CommittedMe records its own
 	// in sneat-co/commitius spec/features/committedme-accountability/
-	// one-off-goal-session.md, lines 137-144):
+	// one-off-goal-session.md, section "Open design defects", items B2 and
+	// B3):
 	//   - Bind each order durably to its acquisition key (Space, Happening,
 	//     slot, original local date, holder, requestID, LeaseID) before
 	//     acting on the lease, and quote exactly that key in every later
 	//     command; never rebuild it from the current schedule.
+	//   - Decide abandonment against authorisation once, durably and
+	//     mutually exclusively (e.g. one conditional transition on the
+	//     order), BEFORE any release is issued. Seeing no authorisation yet
+	//     is not a decision: an authorisation can still arrive (Paymentus
+	//     tells "not authorised yet" apart from a terminal outcome), and a
+	//     release issued on that observation can land after the
+	//     authorisation confirmed the lease, removing a hold that is about
+	//     to be captured (the LeaseID still matches). Once abandonment wins,
+	//     a later authorisation is voided and never captured, and only then
+	//     may the lease be released (or left to lapse). Once authorisation
+	//     wins, no abandonment releases it.
 	//   - Never release a CONFIRMED acquisition while its capture or
 	//     settlement is uncertain. A capture request that timed out may
 	//     still have been, or still be, executed (Paymentus records its
 	//     capture decision before calling the payment provider), so a
 	//     timeout is not "not captured", and a lock or a single worker
 	//     does not make it so: the first worker can exit, its lock with it,
-	//     before the capture lands. Release a confirmed acquisition only on
-	//     definitive payment evidence: the authorisation voided or the
-	//     payment refunded, never on a timeout or an abandonment timer
-	//     alone.
-	//   - Recover after a process failure from the durable binding, in both
-	//     directions: an order whose confirm may have committed (e.g. the
-	//     process crashed after confirming, before recording its payment
-	//     decision) is found by recovery, which retries the confirm under
-	//     the same key and then captures or voids, and releases only once
-	//     the payment is definitively voided or refunded; an order whose
-	//     payment completed while the lease was unconfirmed is confirmed
-	//     (or, on a refusal, voided or refunded).
+	//     before the capture lands. Release a confirmed acquisition that is
+	//     abandoned (e.g. captured but unfulfillable) only on definitive
+	//     payment evidence: the authorisation voided, or a COMPLETED FULL
+	//     refund (a partial refund leaves the buyer paying for a slot they
+	//     do not get); never on a timeout or an abandonment timer alone. A
+	//     legitimate reschedule of a settled booking is not an abandonment:
+	//     the consumer reserves and confirms the new interval, then releases
+	//     the old acquisition without refunding the order.
+	//   - Recover after a process failure from the durable binding and
+	//     resume the decision that won, in both directions: an order whose
+	//     confirm may have committed (e.g. the process crashed after
+	//     confirming, before recording its payment decision) is found by
+	//     recovery, which retries the confirm under the same key and then
+	//     captures or voids, and releases only once the payment is
+	//     definitively voided or fully refunded; an order whose
+	//     authorisation won while the lease was unconfirmed is confirmed
+	//     (or, on a refusal, voided or fully refunded).
 	//   - Reconcile every uncertain outcome by retrying the same command
 	//     with the same key until it answers definitively.
-	// An unconfirmed lease whose payment definitively failed or was never
-	// authorised may be released (quoting the LeaseID) or left to lapse.
 	//
 	// Outcomes: a failure to authorize, read or write storage (any error
 	// other than the documented sentinels) is ambiguous: the write may have
