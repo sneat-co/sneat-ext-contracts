@@ -60,13 +60,13 @@ happening and slot on the day records for localDate-2..+2; a cancelled
 occurrence and a deleted contact take no new holds; a Space takes no new hold
 on a local date once it holds `SlotReservationsPerDayMax` (200) live holds
 there, or once the provider's storage for that date reaches a size budget the
-provider defines, while releases and confirmations of live leases always
-succeed. Holds live on the date's day record, which every member's calendar
+provider defines, while releases and confirmations of live leases are never
+refused for capacity. Holds live on the date's day record, which every member's calendar
 reads. Replay of a live hold comes from the occurrence's stored day record
 alone, answered before the Happening or any other record is read, so a retry
 still answers after the Happening is cancelled or deleted or the series moves
-to another weekday or zone; only new holds need an open Happening and a
-current occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
+to another weekday or zone; new holds, and confirmations of live leases
+(else Voided), need an open Happening and a current occurrence. The conformance suite `RunSlotReservationsFacadeConformance`
 covers them and requires the `ConformanceReservationContactIDs` contacts and
 the deleted `ConformanceDeletedContactID` contact to be seeded, a second Space
 `ConformanceSecondSpaceID` with the same member and active contacts
