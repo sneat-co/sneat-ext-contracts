@@ -2,7 +2,8 @@ import { IByUser, timestamp } from '@sneat/dto';
 import { IHappeningSlot } from './happening';
 
 export interface ICancellation {
-  readonly at: string;
+  /** A Firestore timestamp as stored; an ISO 8601 string where a client materializes it. */
+  readonly at: timestamp | string;
   readonly by: IByUser;
 }
 
@@ -31,6 +32,11 @@ export interface ISlotReservationHolder {
  * [startsAt, startsAt + minutes), stored on one occurrence of a recurring
  * slot. It lies on the day record's local date. Every member of the space
  * can read it.
+ *
+ * A hold with `expiresAt` is an unconfirmed lease: from that instant on it
+ * blocks nothing and should be shown as free, even while it is still
+ * stored (the provider removes expired leases lazily). A hold without
+ * `expiresAt` is confirmed.
  */
 export interface ISlotReservation {
   /** Firestore timestamp (stored in UTC). */
@@ -39,6 +45,8 @@ export interface ISlotReservation {
   readonly resource: ISlotReservationResource;
   readonly holder: ISlotReservationHolder;
   readonly requestID: string;
+  /** Firestore timestamp when an unconfirmed lease lapses; absent once confirmed. */
+  readonly expiresAt?: timestamp;
 }
 
 export interface ISlotAdjustment {
@@ -47,9 +55,9 @@ export interface ISlotAdjustment {
   /** Reservations of this occurrence; they do not change its timing. */
   readonly reservations?: readonly ISlotReservation[];
   /**
-   * The occurrence's applied request IDs and, prefixed with '~', the
-   * provider's release records. Present even when nothing else is, e.g.
-   * after the only reservation was released.
+   * The occurrence's applied recurring-schedule request IDs (cancel,
+   * reschedule and the like; reservations record none). Present even when
+   * nothing else is, e.g. after a change was reset.
    */
   readonly requestIDs?: readonly string[];
 }

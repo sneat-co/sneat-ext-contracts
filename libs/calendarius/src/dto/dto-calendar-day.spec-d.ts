@@ -11,7 +11,10 @@ test('a Firestore day snapshot with reservations fits ICalendarDayBrief', () => 
     resource: { module: 'contactus', collection: 'contacts', itemID: 'c_ana' },
     holder: { module: 'chess-raiders', collection: 'sessions', itemID: 'cm-personal-a1b2c3d4e5f60708' },
     requestID: 'r1',
+    expiresAt: { seconds: 1792690200, nanoseconds: 0 },
   } as const;
+  const confirmed = { ...reservation, expiresAt: undefined };
+  expectTypeOf(confirmed).toExtend<ISlotReservation>();
   expectTypeOf(reservation).toExtend<ISlotReservation>();
   const day = {
     happeningIDs: ['hours'],
@@ -19,14 +22,18 @@ test('a Firestore day snapshot with reservations fits ICalendarDayBrief', () => 
   };
   expectTypeOf(day).toExtend<ICalendarDayBrief>();
   expectTypeOf<ISlotAdjustment['reservations']>().toEqualTypeOf<readonly ISlotReservation[] | undefined>();
-  // Release-only, history-only and mixed adjustments are real snapshots too.
-  const releaseOnly = { requestIDs: ['~released:commitius:orders:ab12:r1'] };
+  // History-only and mixed adjustments are real snapshots too; a stored
+  // cancellation's time is a Firestore timestamp.
   const historyOnly = { requestIDs: ['cm-op-1'] };
-  const mixed = { canceled: { at: '2026-10-22T10:00:00Z', by: { uid: 'u1' } }, reservations: [reservation], requestIDs: ['cm-op-1', '~released:commitius:orders:ab12:r1'] };
-  expectTypeOf(releaseOnly).toExtend<ISlotAdjustment>();
+  const mixed = {
+    canceled: { at: { seconds: 1792688400, nanoseconds: 0 }, by: { uid: 'u1' } },
+    reservations: [reservation, confirmed],
+    requestIDs: ['cm-op-1'],
+  };
   expectTypeOf(historyOnly).toExtend<ISlotAdjustment>();
   expectTypeOf(mixed).toExtend<ISlotAdjustment>();
-  expectTypeOf({ happeningAdjustments: { hours: { slots: { '0': releaseOnly } } } }).toExtend<ICalendarDayBrief>();
+  expectTypeOf({ ...mixed, canceled: { ...mixed.canceled, at: '2026-10-22T10:00:00Z' } }).toExtend<ISlotAdjustment>();
+  expectTypeOf({ happeningAdjustments: { hours: { slots: { '0': historyOnly } } } }).toExtend<ICalendarDayBrief>();
   // A reservation's resource is always a Contactus contact.
   expectTypeOf({ ...reservation, resource: { ...reservation.resource, module: 'other' } }).not.toExtend<ISlotReservation>();
 });
