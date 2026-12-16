@@ -9,6 +9,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/sneat-co/sneat-go-core/coretypes"
 )
 
 // WeekdayCode is the two-letter Calendarius weekday code used by weekly slots.
@@ -181,10 +185,21 @@ func (v CreateRecurringHappeningRequest) Validate() error {
 		if strings.TrimSpace(extensionID) == "" {
 			return invalidRecurring("extensions has an empty extension ID")
 		}
-		var object map[string]any
-		if err := json.Unmarshal(data, &object); err != nil || object == nil {
-			return invalidRecurring("extensions[%s] must be a JSON object", extensionID)
+		if err := ValidateRecurringExtensionData(data); err != nil {
+			return invalidRecurring("extensions[%s]: %v", extensionID, err)
 		}
+	}
+	return nil
+}
+
+// ValidateRecurringExtensionData validates an extension's data: a JSON
+// object (not an array, string, number, boolean or null). Its numbers are
+// read back as IEEE-754 doubles (see RecurringHappeningsFacade
+// .SetExtensionData).
+func ValidateRecurringExtensionData(data json.RawMessage) error {
+	var object map[string]any
+	if err := json.Unmarshal(data, &object); err != nil || object == nil {
+		return invalidRecurring("extension data must be a JSON object")
 	}
 	return nil
 }
@@ -214,12 +229,54 @@ func (v CreateRecurringHappeningRequest) Fingerprint() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ValidateRecurringRequestID validates an idempotency key.
+// ValidateRecurringRequestID validates an idempotency key: 1..
+// RecurringRequestIDMaxBytes of valid UTF-8 without control characters or
+// surrounding whitespace.
 func ValidateRecurringRequestID(requestID string) error {
 	if strings.TrimSpace(requestID) == "" || len(requestID) > RecurringRequestIDMaxBytes {
 		return invalidRecurring("requestID is required and must be at most %d bytes", RecurringRequestIDMaxBytes)
 	}
+	if !isCleanText(requestID) {
+		return invalidRecurring("requestID must be valid UTF-8 without control characters or surrounding whitespace, got %q", requestID)
+	}
 	return nil
+}
+
+// ValidateRecurringSpaceID validates a space ID argument the way Space keys
+// need it (coretypes.ValidateSpaceID), wrapping ErrInvalidRecurringRequest.
+func ValidateRecurringSpaceID(spaceID string) error {
+	if err := coretypes.ValidateSpaceID(coretypes.SpaceID(spaceID)); err != nil {
+		return invalidRecurring("%v", err)
+	}
+	return nil
+}
+
+// ValidateRecurringHappeningID validates a happening ID argument as a
+// storable document ID: 1..RecurringHappeningIDMaxBytes of valid UTF-8
+// without control characters, surrounding spaces or "/", and none of the IDs
+// Firestore reserves ("." and ".." and IDs matching __.*__).
+func ValidateRecurringHappeningID(happeningID string) error {
+	if happeningID == "" || len(happeningID) > RecurringHappeningIDMaxBytes || strings.Contains(happeningID, "/") || !isCleanText(happeningID) {
+		return invalidRecurring("happeningID is required, at most %d bytes of valid UTF-8 without control characters, surrounding spaces or %q, got %q",
+			RecurringHappeningIDMaxBytes, "/", happeningID)
+	}
+	if happeningID == "." || happeningID == ".." || len(happeningID) >= 4 && strings.HasPrefix(happeningID, "__") && strings.HasSuffix(happeningID, "__") {
+		return invalidRecurring("happeningID %q is reserved", happeningID)
+	}
+	return nil
+}
+
+// RecurringHappeningIDMaxBytes bounds a happening ID (Firestore's document
+// ID limit).
+const RecurringHappeningIDMaxBytes = 1500
+
+// isCleanText reports whether s is valid UTF-8 without control characters
+// or surrounding whitespace.
+func isCleanText(s string) bool {
+	if !utf8.ValidString(s) || strings.TrimSpace(s) != s {
+		return false
+	}
+	return strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
 // ValidateRecurringParticipants validates a participant ID list (may be empty).

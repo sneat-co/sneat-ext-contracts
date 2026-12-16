@@ -16,6 +16,20 @@ type RecurringHappeningsFacade interface {
 	// every Space (trusted host use only).
 	ListActiveRecurring(ctx context.Context, kind string) ([]calendariusmodels.RecurringHappening, error)
 	GetRecurring(ctx context.Context, spaceID, happeningID string) (calendariusmodels.RecurringHappening, error)
+	// SetExtensionData replaces the extensionID blob of a Happening and
+	// changes no calendar field. The acting user comes from ctx. Validation
+	// failures wrap calendariusmodels.ErrInvalidRecurringRequest and are
+	// returned before anything is read or authorized: a malformed spaceID
+	// (calendariusmodels.ValidateRecurringSpaceID) or happeningID
+	// (calendariusmodels.ValidateRecurringHappeningID), a blank extensionID,
+	// or data that is not a JSON object
+	// (calendariusmodels.ValidateRecurringExtensionData: an array, string,
+	// number, boolean or null is refused). GetRecurring returns the same
+	// JSON value, except that numbers are IEEE-754 doubles: an integer
+	// beyond ±2^53 (e.g. 9007199254740993) or a decimal with more than 15
+	// significant digits may read back rounded, so store such values as
+	// strings. A provider may refuse an extensionID it reserves with an
+	// error of its own.
 	SetExtensionData(ctx context.Context, spaceID, happeningID, extensionID string, data json.RawMessage) error
 	// ExpandOccurrences returns the occurrences whose effective start is in
 	// [from, to), ordered by effective start then slot ID. Each slot is
@@ -50,8 +64,10 @@ var (
 //
 // userID is the acting principal; providers authorize it against spaceID
 // before revealing or mutating anything (facade.ErrUnauthorized-compatible
-// errors are mapped to ErrEventHappeningUnauthorized). Validation failures
-// wrap calendariusmodels.ErrInvalidRecurringRequest.
+// errors are mapped to ErrEventHappeningUnauthorized); a blank userID is
+// such an error, never a panic. Validation failures wrap
+// calendariusmodels.ErrInvalidRecurringRequest, including a malformed spaceID
+// (calendariusmodels.ValidateRecurringSpaceID).
 //
 // Idempotency: CreateRecurringHappening derives the Happening ID from
 // (spaceID, RequestID) and stores the payload fingerprint, so a replay returns

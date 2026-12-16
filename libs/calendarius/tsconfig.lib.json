@@ -2,5 +2,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "declaration": true, "declarationMap": true, "inlineSources": true, "types": [] },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts", "src/**/*.spec-d.ts"]
 }

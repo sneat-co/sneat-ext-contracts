@@ -17,6 +17,14 @@ func TestErrorSentinels(t *testing.T) {
 		ErrEventHappeningListLimitExceeded,
 		ErrEventHappeningHierarchyConflict,
 		ErrEventHappeningHierarchyCorrupt,
+		ErrRecurringHappeningNotFound,
+		ErrRecurringHappeningClosed,
+		ErrOccurrenceNotFound,
+		ErrSlotTaken,
+		ErrOccurrenceCancelled,
+		ErrDayReservationCapacity,
+		ErrSlotReservationExpired,
+		ErrSlotReservationVoided,
 	}
 	for i, sentinel := range sentinels {
 		if sentinel == nil || !errors.Is(sentinel, sentinel) {

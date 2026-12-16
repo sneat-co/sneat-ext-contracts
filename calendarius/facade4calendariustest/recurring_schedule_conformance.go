@@ -278,6 +278,81 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
+	t.Run("MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", func(t *testing.T) {
+		facade := newFacade(t)
+		id := create(t, facade, "create-blank-user")
+		moved := time.Date(2026, time.October, 22, 19, 0, 0, 0, dublin)
+		for _, c := range []struct {
+			userID, spaceID string
+			want            error
+		}{
+			{user, "bad-space", calendariusmodels.ErrInvalidRecurringRequest},
+			{"", space, facade4calendarius.ErrEventHappeningUnauthorized},
+			{"  ", space, facade4calendarius.ErrEventHappeningUnauthorized},
+		} {
+			calls := map[string]func() error{
+				"create": func() error {
+					_, err := facade.CreateRecurringHappening(ctx, c.userID, c.spaceID, ConformanceRecurringRequest("create-bad-actor"))
+					return err
+				},
+				"cancel occurrence": func() error {
+					return facade.CancelOccurrence(ctx, c.userID, c.spaceID, id, "0", "2026-10-22", "", "r1")
+				},
+				"reschedule": func() error {
+					return facade.RescheduleOccurrence(ctx, c.userID, c.spaceID, id, "0", "2026-10-22", moved, "r1")
+				},
+				"participants": func() error { return facade.SetParticipants(ctx, c.userID, c.spaceID, id, nil, "r1") },
+				"cancel":       func() error { return facade.CancelHappening(ctx, c.userID, c.spaceID, id, "closed", "r1") },
+			}
+			for name, call := range calls {
+				func() {
+					defer func() {
+						if p := recover(); p != nil {
+							t.Errorf("%s by %q in %q: panicked: %v", name, c.userID, c.spaceID, p)
+						}
+					}()
+					if err := call(); !errors.Is(err, c.want) {
+						t.Errorf("%s by %q in %q: error = %v, want %v", name, c.userID, c.spaceID, err, c.want)
+					}
+				}()
+			}
+		}
+		if o := expand(t, facade, id)[0]; o.Cancelled || o.Rescheduled {
+			t.Fatalf("refused writes changed the occurrence: %+v", o)
+		}
+	})
+
+	t.Run("SetExtensionDataValidationIsAnErrorNotAPanic", func(t *testing.T) {
+		facade := newFacade(t)
+		id := create(t, facade, "create-extension")
+		valid := json.RawMessage(`{"v":1}`)
+		for name, c := range map[string]struct {
+			spaceID, happeningID, extensionID string
+			data                              json.RawMessage
+		}{
+			"malformed space":     {"bad-space", id, "consumer", valid},
+			"malformed happening": {space, "a/b", "consumer", valid},
+			"no happening":        {space, "", "consumer", valid},
+			"no extension":        {space, id, "", valid},
+			"blank extension":     {space, id, "  ", valid},
+			"invalid JSON":        {space, id, "consumer", json.RawMessage(`{"v":`)},
+			"numeric array":       {space, id, "consumer", json.RawMessage(`[123,125]`)},
+			"string":              {space, id, "consumer", json.RawMessage(`"{}"`)},
+			"null":                {space, id, "consumer", json.RawMessage(`null`)},
+		} {
+			func() {
+				defer func() {
+					if p := recover(); p != nil {
+						t.Errorf("%s: panicked: %v", name, p)
+					}
+				}()
+				if err := facade.SetExtensionData(ctx, c.spaceID, c.happeningID, c.extensionID, c.data); !errors.Is(err, calendariusmodels.ErrInvalidRecurringRequest) {
+					t.Errorf("%s: error = %v, want ErrInvalidRecurringRequest", name, err)
+				}
+			}()
+		}
+	})
+
 	t.Run("SlotsInDSTGapAndFold", func(t *testing.T) {
 		facade := newFacade(t)
 		request := ConformanceRecurringRequest("create-night")

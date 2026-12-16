@@ -370,7 +370,7 @@ func (v EventHappening) Validate() error {
 	if v.CreatedAt.Location() != time.UTC {
 		return fmt.Errorf("createdAt must use UTC")
 	}
-	if err := v.WithHappeningPrices.ValidateProjection(); err != nil {
+	if err := v.ValidateProjection(); err != nil {
 		return err
 	}
 	if err := v.Hierarchy.Validate(v.ID); err != nil {
@@ -535,7 +535,7 @@ func (v CreateEventHappeningRequest) Validate() error {
 			return fmt.Errorf("expectedParentVersion must be between 1 and %d with parentHappeningID", EventHappeningMaxSafeInteger)
 		}
 	}
-	return v.WithHappeningPrices.ValidateProjection()
+	return v.ValidateProjection()
 }
 
 func (v CreateEventHappeningRequest) EffectiveType() EventHappeningType {
