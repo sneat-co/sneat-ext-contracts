@@ -2,6 +2,7 @@ package facade4calendariustest
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,7 +22,9 @@ type referenceOccurrence struct{ spaceID, happeningID, slotID, localDate string 
 // reference provider shares.
 type referenceReservationStore struct {
 	reserved map[referenceOccurrence][]calendariusmodels.SlotReservation
-	leases   int // acquisitions so far, for lease IDs
+	// deleted are the seeded contacts SetContactDeleted deleted, by Space
+	// and contact ID.
+	deleted map[string]bool
 }
 
 // referenceSlotReservations is a minimal in-memory provider proving the
@@ -126,7 +129,7 @@ func (f *referenceSlotReservations) checkEligible(userID string, key referenceOc
 	if h.cancelled[key.slotID+"/"+key.localDate] {
 		return facade4calendarius.ErrOccurrenceCancelled
 	}
-	if !slices.Contains(ConformanceReservationContactIDs, r.Resource.ItemID) {
+	if !slices.Contains(ConformanceReservationContactIDs, r.Resource.ItemID) || f.deleted[key.spaceID+"/"+r.Resource.ItemID] {
 		return calendariusmodels.ErrInvalidRecurringRequest // missing or deleted contact
 	}
 	return nil
@@ -212,9 +215,8 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	if err := f.checkNewHold(userID, key, reservation); err != nil {
 		return none, err
 	}
-	f.leases++
 	reservation.ExpiresAt = calendariusmodels.SlotReservationExpiresAt(f.now, hold)
-	reservation.LeaseID = fmt.Sprintf("lease-%d", f.leases)
+	reservation.LeaseID = rand.Text() // 130 random bits, unguessable
 	reservation.StartsAt = reservation.StartsAt.UTC()
 	f.store(key, reservation)
 	return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationAcquired, Reservation: reservation}, nil
@@ -292,11 +294,19 @@ func (f *referenceSlotReservations) DeleteHappeningRecord(_ context.Context, spa
 	return nil
 }
 
+func (f *referenceSlotReservations) SetContactDeleted(_ context.Context, spaceID, contactID string, deleted bool) error {
+	f.deleted[spaceID+"/"+contactID] = deleted
+	return nil
+}
+
 func TestRunSlotReservationsFacadeConformance(t *testing.T) {
 	RunSlotReservationsFacadeConformance(t, func(*testing.T) SlotReservationsConformanceFacade {
 		return &referenceSlotReservations{
-			referenceRecurringFacade:  newReferenceRecurringFacade(),
-			referenceReservationStore: &referenceReservationStore{reserved: map[referenceOccurrence][]calendariusmodels.SlotReservation{}},
+			referenceRecurringFacade: newReferenceRecurringFacade(),
+			referenceReservationStore: &referenceReservationStore{
+				reserved: map[referenceOccurrence][]calendariusmodels.SlotReservation{},
+				deleted:  map[string]bool{},
+			},
 			// Sub-microsecond digits: ExpiresAt is truncated to the stored
 			// precision.
 			now: time.Date(2026, time.October, 1, 9, 0, 0, 123456789, time.UTC),

@@ -25,9 +25,15 @@ const (
 	// LiveAt) of one Space on one local date: all happenings and slots of that
 	// date together, stored on the Space's calendar day record. Expired
 	// leases do not count. A provider also refuses new holds once the record
-	// reaches a storage budget of its own, chosen so that releases,
-	// confirmations of live leases and ordinary calendar writes always still
-	// fit (facade4calendarius.ErrDayReservationCapacity).
+	// reaches storage budgets of its own (facade4calendarius
+	// .ErrDayReservationCapacity; Calendarius: document size and index
+	// entries). Releases and confirmations are never refused for capacity
+	// and never grow the record (a confirm drops ExpiresAt). What the budget
+	// bounds is what holds add: the ordinary calendar data on the same
+	// record (cancellations, time changes and their request IDs) is not
+	// bounded by this contract and can fill a record by itself, so a
+	// provider leaves headroom for ordinary writes after the last accepted
+	// hold but cannot promise that they always fit.
 	//
 	// Consequences for consumers: one Space holds at most 200 intervals per
 	// local date across every consumer and happening, so a consumer that
@@ -63,13 +69,14 @@ const (
 // ExpiresAt on (now >= ExpiresAt) an unconfirmed hold is expired: it blocks
 // nothing, counts toward no capacity and is not listed, whether or not the
 // provider has removed it from storage yet. A provider removes expired
-// leases lazily: in its reservation writes to the day record that stores
-// them, and it may do so in any other write to that record (e.g. cancelling
-// or changing an occurrence); a new hold also removes every expired lease
-// that would conflict with it on the day records it reads (ReserveSlot), so
-// no two conflicting holds are ever stored at once. Nothing depends on a
-// cleanup task. Trade-off: confirming an expired lease is best effort and
-// fails once any such write removed it.
+// leases lazily: in its reservation writes to the occurrence's own day
+// record, and it may do so in any other write to that record (e.g.
+// cancelling or changing an occurrence); a new hold also removes every
+// expired lease that would conflict with it on the other day records it
+// reads (ReserveSlot), and only those there, so no two conflicting holds
+// are ever stored at once. Nothing depends on a cleanup task. Trade-off:
+// confirming an expired lease is best effort and fails once any such write
+// removed it.
 //
 // Identity: every acquisition gets a LeaseID, which the provider generates
 // (unique, unguessable) and ReserveSlot returns; ConfirmSlotReservation and
@@ -80,9 +87,9 @@ const (
 // LeaseID; the same pair with another interval or Resource is a request ID
 // conflict. Nothing else is remembered once a hold is released or expired:
 // a reserve of the pair after that is a new request and takes a new lease
-// under a new LeaseID, which nobody holding the old LeaseID can confirm or
-// release, so it lapses. One holder may
-// hold several reservations under different request IDs, and its own
+// under a new LeaseID, which no command quoting the old LeaseID can confirm
+// or release, so unless something acts on the new LeaseID it lapses. One
+// holder may hold several reservations under different request IDs, and its own
 // reservations may overlap each other (a reschedule reserves the new
 // interval before it releases the old one).
 //

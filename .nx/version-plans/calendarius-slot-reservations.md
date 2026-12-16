@@ -14,7 +14,9 @@ requestID, leaseID)` (makes a lease permanent: `confirmed`, or `replayed`
 when already confirmed; `ErrSlotReservationExpired` when it cannot, final
 and committed; `ErrSlotReservationVoided` when the live lease's occurrence
 was cancelled or its Happening closed or deleted, also final and committed,
-so the consumer cancels its payment authorisation instead of capturing),
+so the consumer cancels its payment authorisation instead of capturing;
+only that committed refusal wraps either sentinel, never a failure to
+authorize, read or write),
 `ReleaseSlotReservation(…, holder, requestID, leaseID)` (returns
 `SlotReleaseMutation` with Disposition `removed` or `absent`; another
 lease's hold is absent and stays) and `ListSlotReservations`
@@ -23,7 +25,14 @@ sentinels `ErrSlotTaken`, `ErrOccurrenceCancelled`,
 `ErrDayReservationCapacity`, `ErrSlotReservationExpired` and
 `ErrSlotReservationVoided`. Each consumer sizes the hold to cover its
 checkout plus webhook latency (e.g. 45 minutes with a Stripe Checkout whose
-`expires_at` is the returned ExpiresAt minus 10 minutes). `RecurringScheduleFacade` and `Occurrence` are
+`expires_at` is the returned ExpiresAt minus 10 minutes). Any other error is
+ambiguous: the write may have committed while its acknowledgement was lost,
+so the consumer retries the same command with the same LeaseID, which is
+safe (a committed reserve or confirm answers `replayed` with the original
+LeaseID, a committed confirm refusal `ErrSlotReservationExpired`, a
+committed release `absent`). Consumers persist the LeaseID, serialise the
+capture and release decisions of one acquisition, and reconcile uncertain
+outcomes that way. `RecurringScheduleFacade` and `Occurrence` are
 unchanged, so existing implementations keep compiling.
 
 `calendariusmodels.SlotReservation` holds a Contactus contact (`Resource`)
@@ -42,16 +51,17 @@ either is a contract change), with `ExpiresAt` (zero once confirmed) and `LeaseI
 Leases: from `ExpiresAt` on (now >= ExpiresAt) an unconfirmed hold blocks
 nothing, counts toward no capacity and is not listed, whether or not it is
 still stored. Providers remove expired leases lazily, in their reservation
-writes to the same day record and optionally in any other write to it;
-a new hold also removes every expired lease that would conflict with it on
-the day records it reads, so no two conflicting holds are ever stored at
+writes to the occurrence's own day record and optionally in any other write
+to it; a new hold also removes every expired lease that would conflict with
+it on the other day records it reads, and only those there, so no two
+conflicting holds are ever stored at
 once and two servers whose clocks disagree cannot both confirm one interval.
 Nothing depends on a cleanup task. Nothing is remembered after a hold ends:
 a reserve of a released or expired (holder, requestID) is a new request and
 takes a new lease under a new LeaseID, which a confirm or release quoting the
 old LeaseID cannot touch, so a late duplicate holds only until its lease
 lapses. Confirming a live lease succeeds unless its occurrence or Happening
-was cancelled, closed or deleted (Voided); confirming an expired one
+was cancelled, closed or deleted or its contact deleted (Voided); confirming an expired one
 re-checks it as a new hold and is best effort (it fails once the expired
 lease was removed). A refused confirm removes the lease.
 
@@ -59,9 +69,13 @@ A live reservation blocks its contact for other holders across every
 happening and slot on the day records for localDate-2..+2; a cancelled
 occurrence and a deleted contact take no new holds; a Space takes no new hold
 on a local date once it holds `SlotReservationsPerDayMax` (200) live holds
-there, or once the provider's storage for that date reaches a size budget the
-provider defines, while releases and confirmations of live leases are never
-refused for capacity. Holds live on the date's day record, which every member's calendar
+there, or once the provider's storage for that date reaches budgets the
+provider defines (Calendarius: 512 KiB of JSON and 30,000 index entries by
+an upper-bound count), while releases and confirmations are never refused
+for capacity and never grow the record. The budgets bound what holds add;
+ordinary calendar data on the same record is not bounded by the contract
+and can fill it by itself, so ordinary writes get headroom, not a
+guarantee. Holds live on the date's day record, which every member's calendar
 reads. Replay of a live hold comes from the occurrence's stored day record
 alone, answered before the Happening or any other record is read, so a retry
 still answers after the Happening is cancelled or deleted or the series moves
@@ -71,24 +85,28 @@ covers them and requires the `ConformanceReservationContactIDs` contacts and
 the deleted `ConformanceDeletedContactID` contact to be seeded, a second Space
 `ConformanceSecondSpaceID` with the same member and active contacts
 (reservations never block or list across Spaces), and the
-`DeleteHappeningRecord`, `AdvanceClock` and `SecondClock` (a second view of
-the same storage with its own clock) test hooks; the recurring-schedule
-suite needs no contacts.
+`DeleteHappeningRecord`, `SetContactDeleted` (deletes or restores a seeded
+contact), `AdvanceClock` and `SecondClock` (a second view of the same
+storage with its own clock) test hooks; the recurring-schedule suite needs
+no contacts. It checks that a refused confirm physically removes the lease
+(a release under its LeaseID then finds nothing, and restoring the contact
+does not bring it back), that a lease ID is never issued twice and binds
+holder, request and occurrence too, and that a new hold keeps unrelated
+expired leases on other day records.
 
 Index entries on a day record (Firestore's single-field rules: 2 per scalar,
 2 per map plus its subfields, 2 per array plus 1 per element; at most 40,000
-per document). Reservations record nothing in the occurrence's request IDs.
-Worst case for holds: 200 live holds, each on its own happening's
-occurrence, is about 2,000 entries (each hold: 1 `happeningIDs` element, 3
-maps and a one-element `reservations` array); even if the maps inside the
-array were indexed field by field (`leaseID` adds 2 entries a hold)
-it would be about 8,000. The ordinary
-calendar data on the same record is not bounded per day: an occurrence with a
-cancellation and 20 applied request IDs is about 41 entries, more with a time
-change, and nothing limits how many occurrences one Space adjusts on one
-date (nor is Firestore's 8 MiB of index data per document); that is
-unchanged from before reservations, and expired leases add nothing lasting
-because ordinary writes may prune them too.
+per document, which a day record must never reach). Reservations record
+nothing in the occurrence's request IDs. Calendarius counts a record's
+entries with an upper bound (the fields of maps inside arrays counted as if
+indexed) and refuses new holds from 30,000: a hold adds at most 41 by that
+count, 200 holds at the limits 7,404, and the headroom after the last hold
+is about 160 fully loaded occurrence adjustments (61 each). The ordinary
+calendar data on the same record is not bounded per day (nothing limits
+how many occurrences one Space adjusts on one date), so ordinary writes can
+still approach 40,000, and Firestore's 8 MiB of index data per document, by
+themselves; that is unchanged from before reservations and is not
+addressed here.
 
 Behaviour changes for existing callers:
 `ValidateRecurringRequestID` refuses request IDs that are not valid UTF-8 or

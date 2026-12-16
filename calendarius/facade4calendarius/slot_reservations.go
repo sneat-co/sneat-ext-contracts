@@ -23,9 +23,10 @@ var (
 	// ErrDayReservationCapacity is returned for a new hold when the Space
 	// already holds calendariusmodels.SlotReservationsPerDayMax live
 	// reservations on the occurrence's local date, or the provider's storage
-	// for that date has reached a size budget the provider defines (it must
-	// leave room for releasing and confirming every live hold and for
-	// ordinary calendar writes). Releases are never refused for capacity.
+	// for that date has reached a budget the provider defines (e.g. document
+	// size or index entries; see calendariusmodels
+	// .SlotReservationsPerDayMax for what it bounds). Releases and
+	// confirmations are never refused for capacity.
 	ErrDayReservationCapacity = errors.New("calendar day reservation capacity reached")
 	// ErrSlotReservationExpired is returned by ConfirmSlotReservation when
 	// the quoted lease cannot be made permanent because it is gone or
@@ -34,7 +35,10 @@ var (
 	// expired and already removed), or it expired and the re-check as a new
 	// hold refused it (the provider then removes it). It is final for that
 	// lease: the consumer gives up the booking (e.g. cancels the card
-	// authorisation), and no later confirm of that lease succeeds.
+	// authorisation), and no later confirm of that lease succeeds. Only that
+	// committed refusal wraps it (and ErrSlotReservationVoided): a provider
+	// never returns either for a failure to authorize, read or write, so a
+	// consumer that sees either may act on it as final.
 	ErrSlotReservationExpired = errors.New("slot reservation expired")
 	// ErrSlotReservationVoided is returned by ConfirmSlotReservation when
 	// a LIVE lease can no longer be honoured: its occurrence was cancelled,
@@ -90,6 +94,28 @@ type SlotReservationsFacade interface {
 	// capture definitively fails or the booking is abandoned: a confirmed
 	// hold never lapses on its own.
 	//
+	// Consumer obligations (see Outcomes below): persist the LeaseID with
+	// the acquisition before acting on it; serialise the capture and the
+	// release decisions of one acquisition (one worker, a lock or a state
+	// transition), because the LeaseID tells acquisitions apart, not two
+	// conflicting decisions about the same one: a worker that confirmed and
+	// captures while another releases the same lease sells a slot that is
+	// no longer held; and reconcile every uncertain outcome by retrying the
+	// same command with the same LeaseID until it answers definitively.
+	//
+	// Outcomes: a failure to authorize, read or write storage (any error
+	// other than the documented sentinels) is ambiguous: the write may have
+	// committed while its acknowledgement was lost (e.g. a commit RPC that
+	// timed out). Every command is safe to retry with the same arguments,
+	// and the retry tells what happened: a reserve that committed returns
+	// replayed with the same LeaseID while the lease lives (so a consumer
+	// that never received the LeaseID gets it this way); a confirm that
+	// committed returns replayed with the original LeaseID; a confirm
+	// refusal that committed returns ErrSlotReservationExpired (even if the
+	// lost answer was ErrSlotReservationVoided), since the lease is gone; a
+	// release that committed returns absent. Never assume a failed command
+	// changed nothing.
+	//
 	// The reservation is stored on one occurrence, identified by its
 	// ORIGINAL local date in the slot's zone, and must lie on that local
 	// date (calendariusmodels.SlotReservation.ValidateLocalDay). A slot
@@ -117,8 +143,10 @@ type SlotReservationsFacade interface {
 	//  2. Otherwise the request is new, even when the pair was held before
 	//     and has been released or has expired: nothing is remembered after
 	//     a hold ends, so a late duplicate of a reserve takes a new lease
-	//     under a new LeaseID, which nobody can confirm, so it lapses. The
-	//     Happening must exist
+	//     under a new LeaseID, which no command quoting the old LeaseID can
+	//     confirm or release, so it lapses unless something acts on the new
+	//     LeaseID (it is returned and member-readable). The Happening must
+	//     exist
 	//     (ErrRecurringHappeningNotFound) and not be closed
 	//     (ErrRecurringHappeningClosed); then, against the CURRENT schedule,
 	//     the slot must exist (ErrRecurringHappeningNotFound), localDate must
@@ -137,7 +165,8 @@ type SlotReservationsFacade interface {
 	//     transaction the provider removes every EXPIRED lease on the day
 	//     records it read that would conflict with it (another holder, same
 	//     Resource, overlapping), besides the expired leases of localDate's
-	//     record. So no two conflicting holds are ever stored at once, live
+	//     record, and no other lease on those other records. So no two
+	//     conflicting holds are ever stored at once, live
 	//     or expired, and a confirm of a stored lease never double-books,
 	//     even across day records and under clock skew between servers: a
 	//     confirm still in flight on the removed lease's record conflicts
@@ -195,9 +224,14 @@ type SlotReservationsFacade interface {
 	//     not wrapped).
 	// ErrSlotReservationExpired and ErrSlotReservationVoided are definitive
 	// and final for that lease: the removal is committed before the error is
-	// returned, so no redelivered confirm of it succeeds later. Failures to
-	// read or write storage are returned as they are and change nothing: the
-	// consumer retries. Confirming after expiry is best effort: it can
+	// returned, so no redelivered confirm of it succeeds later. Any other
+	// error (authorization, reading or writing storage) is ambiguous, never
+	// one of those two sentinels: the confirm may have committed while its
+	// acknowledgement was lost, so the consumer retries the SAME lease
+	// (holder, requestID, leaseID), which is safe because confirming is
+	// idempotent: a committed confirm answers replayed with the original
+	// LeaseID, a committed refusal ErrSlotReservationExpired (see Outcomes
+	// on ReserveSlot). Confirming after expiry is best effort: it can
 	// succeed only while the expired lease is still stored
 	// (calendariusmodels.SlotReservation). Confirm before ExpiresAt.
 	//
@@ -217,7 +251,9 @@ type SlotReservationsFacade interface {
 	// stored under the pair with that LeaseID it changes nothing:
 	// Disposition absent; a hold of another acquisition (another LeaseID)
 	// stays. Nothing is remembered: a later ReserveSlot of the pair is a new
-	// request (see ReserveSlot step 2). Repeating a release is safe.
+	// request (see ReserveSlot step 2). Repeating a release is safe: after a
+	// failure (ambiguous, see Outcomes on ReserveSlot) the consumer retries
+	// it, and a release that had committed answers absent.
 	//
 	// It works on a closed or deleted Happening, on a cancelled occurrence,
 	// on a deleted contact and on a slot or date that is no longer an

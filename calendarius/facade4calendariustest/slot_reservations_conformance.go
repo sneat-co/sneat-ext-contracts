@@ -48,6 +48,11 @@ type SlotReservationsConformanceFacade interface {
 	// record from spaceID as an out-of-band delete would, and leaves the
 	// reservations stored on day records as they are.
 	DeleteHappeningRecord(ctx context.Context, spaceID, happeningID string) error
+	// SetContactDeleted is a test hook: it sets the status of the seeded
+	// contact contactID of spaceID to "deleted"
+	// (briefs4contactus.ContactStatusDeleted) or, with deleted false, back to
+	// active, as Contactus would, and changes nothing else.
+	SetContactDeleted(ctx context.Context, spaceID, contactID string, deleted bool) error
 	// AdvanceClock is a test hook: it moves the provider's clock, which
 	// stands still otherwise, forward by d.
 	AdvanceClock(d time.Duration)
@@ -66,7 +71,8 @@ const ConformanceReservationHold = 30 * time.Minute
 // ConformanceReservationContactIDs contacts and the deleted
 // ConformanceDeletedContactID contact seeded, ConformanceSecondSpaceID
 // seeded with the same member and active contacts, and the
-// DeleteHappeningRecord, AdvanceClock and SecondClock test hooks.
+// DeleteHappeningRecord, SetContactDeleted, AdvanceClock and SecondClock
+// test hooks.
 func RunSlotReservationsFacadeConformance(
 	t *testing.T,
 	newFacade func(t *testing.T) SlotReservationsConformanceFacade,
@@ -100,8 +106,11 @@ func RunSlotReservationsFacadeConformance(
 	// leases are the lease IDs that reserves returned in the running
 	// subtest, by holder and request ID (the latest acquisition); a pair
 	// never acquired has noLease, a well-formed ID no provider issued.
+	// issued are all the lease IDs acquisitions returned in the subtest: a
+	// provider never issues one twice.
 	const noLease = "no-such-lease"
 	leases := map[string]string{}
+	issued := map[string]bool{}
 	leaseKey := func(h coretypes.ItemRef, requestID string) string { return fmt.Sprint(h, "/", requestID) }
 	leaseOf := func(h coretypes.ItemRef, requestID string) string {
 		if leaseID, ok := leases[leaseKey(h, requestID)]; ok {
@@ -110,6 +119,12 @@ func RunSlotReservationsFacadeConformance(
 		return noLease
 	}
 	track := func(result calendariusmodels.SlotReservationMutation, err error) (calendariusmodels.SlotReservationMutation, error) {
+		if err == nil && result.Disposition == calendariusmodels.SlotReservationAcquired {
+			if issued[result.Reservation.LeaseID] {
+				return result, fmt.Errorf("conformance: lease ID %q was issued before", result.Reservation.LeaseID)
+			}
+			issued[result.Reservation.LeaseID] = true
+		}
 		if err == nil {
 			leases[leaseKey(result.Reservation.Holder, result.Reservation.RequestID)] = result.Reservation.LeaseID
 		}
@@ -117,6 +132,7 @@ func RunSlotReservationsFacadeConformance(
 	}
 	fresh := func(t *testing.T) SlotReservationsConformanceFacade {
 		clear(leases)
+		clear(issued)
 		return newFacade(t)
 	}
 	// forged carries an ExpiresAt and a LeaseID that every provider must
@@ -714,6 +730,18 @@ func RunSlotReservationsFacadeConformance(
 					t.Fatalf("CancelHappening() error = %v", err)
 				}
 			}, false},
+			"deleted happening": {func(t *testing.T, facade SlotReservationsConformanceFacade, id, _ string) {
+				if err := facade.DeleteHappeningRecord(ctx, space, id); err != nil {
+					t.Fatalf("DeleteHappeningRecord() error = %v", err)
+				}
+			}, false},
+			// The contact is deleted after the lease expired, and restored
+			// after the refusal: the lease stays refused.
+			"deleted contact": {func(t *testing.T, facade SlotReservationsConformanceFacade, _, _ string) {
+				if err := facade.SetContactDeleted(ctx, space, taken.Resource.ItemID, true); err != nil {
+					t.Fatalf("SetContactDeleted() error = %v", err)
+				}
+			}, false},
 		} {
 			t.Run(name, func(t *testing.T) {
 				facade := fresh(t)
@@ -740,9 +768,81 @@ func RunSlotReservationsFacadeConformance(
 						t.Fatalf("RescheduleOccurrence() error = %v", err)
 					}
 				}
+				if name == "deleted contact" {
+					if err := facade.SetContactDeleted(ctx, space, taken.Resource.ItemID, false); err != nil {
+						t.Fatalf("SetContactDeleted(restore) error = %v", err)
+					}
+				}
 				mustNotConfirm(t, facade, id, taken) // final
 				if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 0 {
 					t.Fatalf("listed after a refused confirm = %+v", got)
+				}
+				// The refusal removed the lease from storage (the list cannot
+				// tell: expired leases are never listed): releasing it under
+				// its own LeaseID finds nothing.
+				mustRelease(t, facade, id, taken.Holder, taken.RequestID, calendariusmodels.SlotReleaseAbsent)
+			})
+		}
+	})
+
+	t.Run("ConfirmVoidsALeaseWhoseContactWasDeleted", func(t *testing.T) {
+		facade := fresh(t)
+		id := create(t, facade, ConformanceRecurringRequest("create-contact-deleted"))
+		a1 := reservation(18, 0, 30, "a", "a1")
+		mustReserve(t, facade, id, a1, calendariusmodels.SlotReservationAcquired)
+		if err := facade.SetContactDeleted(ctx, space, a1.Resource.ItemID, true); err != nil {
+			t.Fatalf("SetContactDeleted() error = %v", err)
+		}
+		mustVoid(t, facade, id, a1)
+		// Final: restoring the contact does not bring the lease back, and it
+		// is gone from storage.
+		if err := facade.SetContactDeleted(ctx, space, a1.Resource.ItemID, false); err != nil {
+			t.Fatalf("SetContactDeleted(restore) error = %v", err)
+		}
+		mustNotConfirm(t, facade, id, a1)
+		mustRelease(t, facade, id, a1.Holder, a1.RequestID, calendariusmodels.SlotReleaseAbsent)
+		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 0 {
+			t.Fatalf("listed after voiding = %+v", got)
+		}
+		mustReserve(t, facade, id, reservation(18, 0, 30, "b", "b1"), calendariusmodels.SlotReservationAcquired)
+	})
+
+	t.Run("ANewHoldKeepsUnrelatedExpiredLeases", func(t *testing.T) {
+		// On Auckland's Friday record (another day record than date's), x1
+		// conflicts with the new hold and kept does not: it holds the same
+		// contact later that day, or another contact at the same instant.
+		// The new hold removes x1 only; kept, expired, can still be
+		// confirmed late. (One kept lease per run: its own confirm prunes
+		// its record's other expired leases.)
+		auckland := ConformanceRecurringRequest("create-keep-nz")
+		auckland.TimeZone = "Pacific/Auckland"
+		auckland.Slots[0].Weekdays = []calendariusmodels.WeekdayCode{calendariusmodels.Friday}
+		auckland.Slots[0].Start = "06:00"
+		x1 := reservation(18, 0, 30, "x", "x1")
+		for name, kept := range map[string]calendariusmodels.SlotReservation{
+			"same contact, later":        reservation(20, 0, 30, "n", "n1"),
+			"another contact, same time": otherResource(reservation(18, 0, 30, "m", "m1")),
+		} {
+			t.Run(name, func(t *testing.T) {
+				facade := fresh(t)
+				id := create(t, facade, ConformanceRecurringRequest("create-keep"))
+				nz := create(t, facade, auckland)
+				for _, r := range []calendariusmodels.SlotReservation{x1, kept} {
+					if result, err := track(facade.ReserveSlot(ctx, user, space, nz, "0", "2026-10-23", r, hold)); err != nil ||
+						result.Disposition != calendariusmodels.SlotReservationAcquired {
+						t.Fatalf("ReserveSlot(Auckland %s) = (%+v, %v)", r.RequestID, result, err)
+					}
+				}
+				facade.AdvanceClock(hold)
+				mustReserve(t, facade, id, reservation(18, 0, 30, "a", "a1"), calendariusmodels.SlotReservationAcquired)
+				confirmNZ := func(r calendariusmodels.SlotReservation) (calendariusmodels.SlotReservationMutation, error) {
+					return facade.ConfirmSlotReservation(ctx, user, space, nz, "0", "2026-10-23", r.Holder, r.RequestID, leaseOf(r.Holder, r.RequestID))
+				}
+				result, err := confirmNZ(x1)
+				refusedConfirm(t, result, err, facade4calendarius.ErrSlotReservationExpired, "the conflicting expired x1")
+				if result, err := confirmNZ(kept); err != nil || result.Disposition != calendariusmodels.SlotReservationConfirmed ||
+					result.Reservation.LeaseID != leaseOf(kept.Holder, kept.RequestID) {
+					t.Fatalf("ConfirmSlotReservation(unrelated expired %s) = (%+v, %v), want confirmed", kept.RequestID, result, err)
 				}
 			})
 		}
@@ -763,7 +863,7 @@ func RunSlotReservationsFacadeConformance(
 		if d := odd.ExpiresAt.Sub(short.ExpiresAt); d != 46*time.Minute {
 			t.Fatalf("a 47m and a 1m lease end %v apart", d)
 		}
-		if short.LeaseID == long.LeaseID || long.LeaseID == odd.LeaseID {
+		if short.LeaseID == long.LeaseID || long.LeaseID == odd.LeaseID || short.LeaseID == odd.LeaseID {
 			t.Fatalf("lease IDs repeat: %q %q %q", short.LeaseID, long.LeaseID, odd.LeaseID)
 		}
 		// A replay asking for another duration returns the lease as is.
@@ -821,6 +921,33 @@ func RunSlotReservationsFacadeConformance(
 		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 0 {
 			t.Fatalf("after the release = %+v", got)
 		}
+		// A third acquisition of the pair gets a third ID (track refuses a
+		// repeat), which neither earlier lease's delayed commands touch.
+		third := mustReserve(t, facade, id, a1, calendariusmodels.SlotReservationAcquired)
+		for _, stale := range []string{first.LeaseID, second.LeaseID} {
+			result, err = confirmLease(facade, id, a1.Holder, a1.RequestID, stale)
+			refusedConfirm(t, result, err, facade4calendarius.ErrSlotReservationExpired, "an earlier acquisition's lease")
+			mustReleaseLease(t, facade, id, a1.Holder, a1.RequestID, stale, calendariusmodels.SlotReleaseAbsent)
+		}
+		// The right lease ID with another holder, request or occurrence
+		// confirms nothing either.
+		another := create(t, facade, ConformanceRecurringRequest("create-lease-ids-other"))
+		for what, c := range map[string]struct {
+			happeningID string
+			holder      coretypes.ItemRef
+			requestID   string
+		}{
+			"another holder":     {id, holder("b"), a1.RequestID},
+			"another request":    {id, a1.Holder, "a9"},
+			"another occurrence": {another, a1.Holder, a1.RequestID},
+		} {
+			result, err = confirmLease(facade, c.happeningID, c.holder, c.requestID, third.LeaseID)
+			refusedConfirm(t, result, err, facade4calendarius.ErrSlotReservationExpired, what+" with the right lease")
+		}
+		if got := list(t, facade, calendariusmodels.SlotReservationQuery{}); len(got) != 1 || got[0].Reservation.LeaseID != third.LeaseID || got[0].Reservation.Confirmed() {
+			t.Fatalf("after stale and mismatched commands = %+v", got)
+		}
+		mustConfirm(t, facade, id, a1, calendariusmodels.SlotReservationConfirmed)
 	})
 
 	t.Run("ExpiredLeasesNeverDoubleBook", func(t *testing.T) {
