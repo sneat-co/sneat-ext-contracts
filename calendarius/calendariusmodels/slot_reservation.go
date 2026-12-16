@@ -21,12 +21,13 @@ const (
 	// SlotReservationRequestIDMaxBytes bounds a reservation's request ID,
 	// below RecurringRequestIDMaxBytes so a day's reservations stay small.
 	SlotReservationRequestIDMaxBytes = 100
-	// SlotReservationsPerDayMax caps the reservations of one Space on one
-	// local date: all happenings and slots of that date together, stored on
-	// the Space's calendar day record. A provider also refuses new holds once
-	// the record reaches a storage budget of its own, chosen so that releases
-	// and ordinary calendar writes always still fit
-	// (facade4calendarius.ErrDayReservationCapacity).
+	// SlotReservationsPerDayMax caps the live reservations (SlotReservation.
+	// LiveAt) of one Space on one local date: all happenings and slots of that
+	// date together, stored on the Space's calendar day record. Expired
+	// leases do not count. A provider also refuses new holds once the record
+	// reaches a storage budget of its own, chosen so that releases,
+	// confirmations of live leases and ordinary calendar writes always still
+	// fit (facade4calendarius.ErrDayReservationCapacity).
 	//
 	// Consequences for consumers: one Space holds at most 200 intervals per
 	// local date across every consumer and happening, so a consumer that
@@ -35,6 +36,11 @@ const (
 	// calendar UI watches it), so each hold adds to what every member
 	// downloads for that date.
 	SlotReservationsPerDayMax = 200
+	// SlotReservationHoldMin and SlotReservationHoldMax bound the lease a
+	// ReserveSlot takes (ValidateSlotReservationHold). The consumer chooses
+	// the duration: e.g. 30 minutes covers a Stripe Checkout session.
+	SlotReservationHoldMin = time.Minute
+	SlotReservationHoldMax = 24 * time.Hour
 )
 
 // SlotReservation holds the half-open interval [StartsAt, StartsAt+Minutes)
@@ -43,17 +49,27 @@ const (
 // of the same Resource on any happening or slot of the Space refuses it (see
 // SlotReservationsFacade.ReserveSlot for the exact scope).
 //
+// Leases: ReserveSlot stores a lease that lapses at ExpiresAt unless
+// ConfirmSlotReservation makes it permanent first (ExpiresAt zero). From
+// ExpiresAt on (now >= ExpiresAt) an unconfirmed hold is expired: it blocks
+// nothing, counts toward no capacity and is not listed, whether or not the
+// provider has removed it from storage yet. A provider removes expired
+// leases lazily, and only in its reservation writes (ReserveSlot,
+// ConfirmSlotReservation, ReleaseSlotReservation) to the day record that
+// stores them; nothing depends on a cleanup task.
+//
 // Identity: (Holder, RequestID) identifies a reservation within one
-// occurrence. A repeat of the same pair with the same interval and Resource
-// (SameHold) is a replay; the same pair with another interval or Resource is
-// a request ID conflict. Release finality is bounded: a released pair is
-// recognised as released (reserving it again holds nothing) for at least the
-// last RecurringRequestIDHistoryMin (20) releases on that occurrence. After
-// more releases there it may be acquired again, so consumers must not retry
-// a reserve after releasing it, and use a fresh request ID for every new
-// attempt. One holder may hold several reservations under different request
-// IDs, and its own reservations may overlap each other (a reschedule
-// reserves the new interval before it releases the old one).
+// occurrence while it is live. A repeat of the same pair with the same
+// interval and Resource (SameHold) is a replay; the same pair with another
+// interval or Resource is a request ID conflict. Nothing is remembered once
+// a hold is released or expired: a reserve of the pair after that is a new
+// request and takes a new lease, which lapses unless confirmed. So a late
+// duplicate of a reserve the consumer already released (or let expire)
+// holds only until its lease ends. Consumers use a fresh request ID for
+// every new attempt and never confirm a pair they released. One holder may
+// hold several reservations under different request IDs, and its own
+// reservations may overlap each other (a reschedule reserves the new
+// interval before it releases the old one).
 //
 // A reservation lies on one local day: the occurrence's ORIGINAL local date
 // in the slot's time zone. Every instant of it is on that date, even across a
@@ -88,6 +104,32 @@ type SlotReservation struct {
 	// share a holder by accident.
 	Holder    coretypes.ItemRef
 	RequestID string
+	// ExpiresAt is when an unconfirmed hold (a lease) lapses; zero for a
+	// confirmed hold. The provider sets it from its own clock, inside the
+	// write, as that time plus the requested hold duration; it is ignored on
+	// input (ReserveSlot) and by SameHold.
+	ExpiresAt time.Time
+}
+
+// Confirmed reports whether the hold is permanent (ExpiresAt zero).
+func (v SlotReservation) Confirmed() bool {
+	return v.ExpiresAt.IsZero()
+}
+
+// LiveAt reports whether the hold blocks at now: it is confirmed, or its
+// lease has not lapsed yet (now before ExpiresAt).
+func (v SlotReservation) LiveAt(now time.Time) bool {
+	return v.Confirmed() || now.Before(v.ExpiresAt)
+}
+
+// ValidateSlotReservationHold validates the lease duration a ReserveSlot
+// asks for: SlotReservationHoldMin..SlotReservationHoldMax. Errors wrap
+// ErrInvalidRecurringRequest.
+func ValidateSlotReservationHold(hold time.Duration) error {
+	if hold < SlotReservationHoldMin || hold > SlotReservationHoldMax {
+		return invalidRecurring("reservation hold must be %s..%s, got %s", SlotReservationHoldMin, SlotReservationHoldMax, hold)
+	}
+	return nil
 }
 
 // End is the exclusive end of the reservation.
@@ -144,7 +186,8 @@ func (v SlotReservation) SameInterval(other SlotReservation) bool {
 }
 
 // SameHold reports whether other holds the same Resource over the same
-// interval as v: a repeat of a reservation with SameHold is a replay.
+// interval as v (ExpiresAt is ignored): a repeat of a live reservation with
+// SameHold is a replay.
 func (v SlotReservation) SameHold(other SlotReservation) bool {
 	return v.SameInterval(other) && v.Resource == other.Resource
 }
@@ -278,8 +321,8 @@ func ValidateSlotReservationResource(resource coretypes.ItemRef) error {
 
 // ValidateSlotReservationHolder validates a reservation holder: a whole item
 // (no SubPath) of the reservation's own Space whose module, collection and itemID are each 1..64 bytes of valid
-// UTF-8 without whitespace, control characters, ':' (which keeps release
-// records unambiguous), '@' (so no "@{spaceID}" suffix) or '/'. Hyphens,
+// UTF-8 without whitespace, control characters, ':', '@' (so no
+// "@{spaceID}" suffix) or '/'. Hyphens,
 // e.g. "chess-raiders" or "cm-personal-a1b2c3d4e5f60708", are allowed.
 //
 // Every holder it accepts passes coretypes.ItemRef.Validate too.
@@ -339,43 +382,40 @@ func isHolderPart(part string) bool {
 	return true
 }
 
-// SlotReservationDisposition is what ReserveSlot did.
+// SlotReservationDisposition is what ReserveSlot or ConfirmSlotReservation
+// did.
 type SlotReservationDisposition string
 
 const (
-	// SlotReservationAcquired: the reservation is new and now holds.
+	// SlotReservationAcquired: ReserveSlot stored a new lease.
 	SlotReservationAcquired SlotReservationDisposition = "acquired"
-	// SlotReservationReplayed: the same reservation was already held; it
-	// still holds.
+	// SlotReservationReplayed: the same hold was already live (ReserveSlot),
+	// or already confirmed (ConfirmSlotReservation); nothing changed, and a
+	// replay does not extend a lease.
 	SlotReservationReplayed SlotReservationDisposition = "replayed"
-	// SlotReservationReleased: (Holder, RequestID) was released earlier (and
-	// is still among the occurrence's last RecurringRequestIDHistoryMin
-	// releases), so the call held nothing. The caller must not treat the
-	// interval as held.
-	SlotReservationReleased SlotReservationDisposition = "released"
+	// SlotReservationConfirmed: ConfirmSlotReservation made the hold
+	// permanent.
+	SlotReservationConfirmed SlotReservationDisposition = "confirmed"
 )
 
-// SlotReservationMutation is the result of ReserveSlot.
+// SlotReservationMutation is the result of ReserveSlot and
+// ConfirmSlotReservation: what was done and the hold as now stored, with
+// StartsAt in UTC and ExpiresAt set for a lease (zero once confirmed).
 type SlotReservationMutation struct {
 	Disposition SlotReservationDisposition
+	Reservation SlotReservation
 }
 
 // SlotReleaseDisposition is what ReleaseSlotReservation did.
 type SlotReleaseDisposition string
 
 const (
-	// SlotReleaseRemoved: the reservation was held and is now released.
+	// SlotReleaseRemoved: a hold, confirmed or not, was stored under
+	// (Holder, RequestID) and is removed.
 	SlotReleaseRemoved SlotReleaseDisposition = "removed"
-	// SlotReleaseFenced: nothing was held under (Holder, RequestID); the
-	// pair is now remembered as released (or already was), so a ReserveSlot
-	// of it that has not committed yet holds nothing and answers
-	// SlotReservationReleased.
-	SlotReleaseFenced SlotReleaseDisposition = "fenced"
-	// SlotReleaseAbsent: nothing was held and no new hold could be acquired
-	// on the occurrence now (ReserveSlot's step 3 would refuse it: the
-	// Happening is missing or closed, the slot or the occurrence does not
-	// exist, the occurrence is cancelled, or the day takes no new holds), so
-	// no ReserveSlot in flight can commit one and nothing was recorded.
+	// SlotReleaseAbsent: nothing was stored under the pair; nothing changed.
+	// After a lease expired either answer is possible, depending on whether
+	// the provider already removed it.
 	SlotReleaseAbsent SlotReleaseDisposition = "absent"
 )
 
@@ -424,7 +464,7 @@ func (v SlotReservationQuery) Matches(happeningID string, r SlotReservation) boo
 		(v.HappeningID == "" || v.HappeningID == happeningID)
 }
 
-// OccurrenceSlotReservation is a reservation with the occurrence it is
+// OccurrenceSlotReservation is a live reservation with the occurrence it is
 // stored on.
 type OccurrenceSlotReservation struct {
 	HappeningID string

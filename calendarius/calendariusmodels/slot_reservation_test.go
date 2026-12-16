@@ -63,7 +63,6 @@ func TestSlotReservation_Validate(t *testing.T) {
 			v.StartsAt = time.Date(1900, time.January, 1, 18, 0, 0, 0, dublinForTest()).UTC()
 		},
 		"resource subPath": func(v *SlotReservation) { v.Resource.SubPath = "/slots" },
-		"reserved request": func(v *SlotReservation) { v.RequestID = RecurringRequestIDReservedPrefix + "r1" },
 		"long contact ID":  func(v *SlotReservation) { v.Resource.ItemID = strings.Repeat("c", SlotReservationRefPartMaxBytes+1) },
 		"empty holder":     func(v *SlotReservation) { v.Holder = coretypes.ItemRef{} },
 		"no holder module": func(v *SlotReservation) { v.Holder.ExtID = "" },
@@ -89,8 +88,7 @@ func TestSlotReservation_Validate(t *testing.T) {
 }
 
 // Holders may carry hyphens and other characters linkage refs use; every
-// accepted holder is a valid coretypes.ItemRef, and its release record stays
-// unambiguous because no part holds ':'.
+// accepted holder is a valid coretypes.ItemRef.
 func TestValidateSlotReservationHolder_Accepts(t *testing.T) {
 	for _, holder := range []coretypes.ItemRef{
 		{ExtID: "chess-raiders", Collection: "sessions", ItemID: "cm-personal-a1b2c3d4e5f60708"},
@@ -526,6 +524,31 @@ func TestSlotReservationConflict_MatchesPairwise(t *testing.T) {
 		}
 		if _, _, found := SlotReservationConflict(slices.Clone(reservations)); found != pairwise {
 			t.Fatalf("SlotReservationConflict() = %v, pairwise %v for %+v", found, pairwise, reservations)
+		}
+	}
+}
+
+func TestSlotReservation_Lease(t *testing.T) {
+	at := time.Date(2026, time.October, 22, 17, 0, 0, 0, time.UTC)
+	confirmed := SlotReservation{}
+	lease := SlotReservation{ExpiresAt: at}
+	if !confirmed.Confirmed() || !confirmed.LiveAt(at.Add(1000*time.Hour)) {
+		t.Fatal("a confirmed hold is live forever")
+	}
+	if lease.Confirmed() || !lease.LiveAt(at.Add(-time.Nanosecond)) || lease.LiveAt(at) || lease.LiveAt(at.Add(time.Minute)) {
+		t.Fatal("a lease is live before ExpiresAt only")
+	}
+	if !lease.SameHold(confirmed) {
+		t.Fatal("SameHold ignores ExpiresAt")
+	}
+	for _, hold := range []time.Duration{SlotReservationHoldMin, 30 * time.Minute, SlotReservationHoldMax} {
+		if err := ValidateSlotReservationHold(hold); err != nil {
+			t.Errorf("hold %s: %v", hold, err)
+		}
+	}
+	for _, hold := range []time.Duration{0, -time.Minute, SlotReservationHoldMin - time.Nanosecond, SlotReservationHoldMax + time.Nanosecond} {
+		if err := ValidateSlotReservationHold(hold); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("hold %s: error = %v", hold, err)
 		}
 	}
 }

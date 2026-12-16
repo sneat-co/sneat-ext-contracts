@@ -60,17 +60,13 @@ const (
 
 // Limits of the recurring-schedule contract (UTF-8 byte limits).
 const (
-	RecurringRequestIDMaxBytes = 200
-	// RecurringRequestIDReservedPrefix starts the entries a provider records
-	// next to applied request IDs (e.g. released reservations); request IDs
-	// may not start with it, so the two never collide.
-	RecurringRequestIDReservedPrefix = "~"
-	RecurringTitleMaxBytes           = 100
-	RecurringReasonMaxBytes          = 10000
-	RecurringSlotsMax                = 50
-	RecurringParticipantsMax         = 100
-	RecurringParticipantIDMaxBytes   = 200
-	RecurringSlotIDMaxBytes          = 50
+	RecurringRequestIDMaxBytes     = 200
+	RecurringTitleMaxBytes         = 100
+	RecurringReasonMaxBytes        = 10000
+	RecurringSlotsMax              = 50
+	RecurringParticipantsMax       = 100
+	RecurringParticipantIDMaxBytes = 200
+	RecurringSlotIDMaxBytes        = 50
 	// RecurringDurationMaxMinutes bounds one occurrence (or availability
 	// window) to a single day.
 	RecurringDurationMaxMinutes = 24 * 60
@@ -80,8 +76,6 @@ const (
 	OccurrenceRescheduleMaxShift = 31 * 24 * time.Hour
 	// RecurringRequestIDHistoryMin is how many applied request IDs a provider
 	// keeps per occurrence (and per Happening for SetParticipants), at least.
-	// Provider records (RecurringRequestIDReservedPrefix) are kept apart: they
-	// have their own allowance of the same size and never evict a request ID.
 	RecurringRequestIDHistoryMin = 20
 )
 
@@ -199,8 +193,9 @@ func (v CreateRecurringHappeningRequest) Validate() error {
 }
 
 // ValidateRecurringExtensionData validates an extension's data: a JSON
-// object (not an array, string, number, boolean or null), so it reads back
-// exactly as written.
+// object (not an array, string, number, boolean or null). Its numbers are
+// read back as IEEE-754 doubles (see RecurringHappeningsFacade
+// .SetExtensionData).
 func ValidateRecurringExtensionData(data json.RawMessage) error {
 	var object map[string]any
 	if err := json.Unmarshal(data, &object); err != nil || object == nil {
@@ -236,16 +231,13 @@ func (v CreateRecurringHappeningRequest) Fingerprint() string {
 
 // ValidateRecurringRequestID validates an idempotency key: 1..
 // RecurringRequestIDMaxBytes of valid UTF-8 without control characters or
-// surrounding whitespace, not starting with RecurringRequestIDReservedPrefix.
+// surrounding whitespace.
 func ValidateRecurringRequestID(requestID string) error {
 	if strings.TrimSpace(requestID) == "" || len(requestID) > RecurringRequestIDMaxBytes {
 		return invalidRecurring("requestID is required and must be at most %d bytes", RecurringRequestIDMaxBytes)
 	}
 	if !isCleanText(requestID) {
 		return invalidRecurring("requestID must be valid UTF-8 without control characters or surrounding whitespace, got %q", requestID)
-	}
-	if strings.HasPrefix(requestID, RecurringRequestIDReservedPrefix) {
-		return invalidRecurring("requestID must not start with %q: that prefix is reserved for provider bookkeeping", RecurringRequestIDReservedPrefix)
 	}
 	return nil
 }
@@ -358,31 +350,14 @@ func ValidateOccurrenceStart(start time.Time, loc *time.Location) error {
 	return nil
 }
 
-// AppendRequestID records an applied request ID, or a provider record
-// (starting with RecurringRequestIDReservedPrefix), in history. It keeps the
-// RecurringRequestIDHistoryMin most recent entries of each kind, in order, so
-// provider records never evict request IDs and the other way round.
+// AppendRequestID records an applied request ID, keeping at most
+// RecurringRequestIDHistoryMin most recent entries.
 func AppendRequestID(history []string, requestID string) []string {
-	reserved := strings.HasPrefix(requestID, RecurringRequestIDReservedPrefix)
 	history = append(history, requestID)
-	extra := -RecurringRequestIDHistoryMin
-	for _, id := range history {
-		if strings.HasPrefix(id, RecurringRequestIDReservedPrefix) == reserved {
-			extra++
-		}
+	if extra := len(history) - RecurringRequestIDHistoryMin; extra > 0 {
+		history = append([]string(nil), history[extra:]...)
 	}
-	if extra <= 0 {
-		return history
-	}
-	kept := make([]string, 0, len(history)-extra)
-	for _, id := range history {
-		if extra > 0 && strings.HasPrefix(id, RecurringRequestIDReservedPrefix) == reserved {
-			extra-- // the oldest of this kind
-			continue
-		}
-		kept = append(kept, id)
-	}
-	return kept
+	return history
 }
 
 // RecurringHappeningDisposition reports whether a create made a new Happening.
