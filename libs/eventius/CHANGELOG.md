@@ -1,3 +1,19 @@
+## 0.0.10 (2026-12-16)
+
+### 🩹 Fixes
+
+- Accept `@sneat/extension-calendarius-contract` 0.30 as a peer (range ([c5b5a4c](https://github.com/sneat-co/sneat-ext-contracts/commit/c5b5a4c))
+  `^0.28.0 || ^0.29.0 || ^0.30.0`). Eventius uses only the Happening types,
+  which 0.30.0 leaves unchanged.
+
+### 🧱 Updated Dependencies
+
+- Updated calendarius-contract to 0.30.0
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok
+
 ## 0.0.9 (2026-11-30)
 
 ### 🩹 Fixes
