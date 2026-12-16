@@ -26,7 +26,9 @@ var (
 	// for that date has reached a budget the provider defines (e.g. document
 	// size or index entries; see calendariusmodels
 	// .SlotReservationsPerDayMax for what it bounds). Releases and
-	// confirmations are never refused for capacity.
+	// confirmations of live leases are never refused for capacity; a
+	// confirm of an expired lease is checked as a new hold, and a full day
+	// refuses it as ErrSlotReservationExpired.
 	ErrDayReservationCapacity = errors.New("calendar day reservation capacity reached")
 	// ErrSlotReservationExpired is returned by ConfirmSlotReservation when
 	// the quoted lease cannot be made permanent because it is gone or

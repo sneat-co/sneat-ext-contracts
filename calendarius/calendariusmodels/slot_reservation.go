@@ -27,8 +27,10 @@ const (
 	// leases do not count. A provider also refuses new holds once the record
 	// reaches storage budgets of its own (facade4calendarius
 	// .ErrDayReservationCapacity; Calendarius: document size and index
-	// entries). Releases and confirmations are never refused for capacity
-	// and never grow the record (a confirm drops ExpiresAt). What the budget
+	// entries). Releases and confirmations of live leases are never refused
+	// for capacity, and neither grows the record (a confirm drops
+	// ExpiresAt); a confirm of an expired lease is checked as a new hold,
+	// capacity included (ErrSlotReservationExpired). What the budget
 	// bounds is what holds add: the ordinary calendar data on the same
 	// record (cancellations, time changes and their request IDs) is not
 	// bounded by this contract and can fill a record by itself, so a

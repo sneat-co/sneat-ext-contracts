@@ -40,7 +40,7 @@ func ConformanceReservationHolder(itemID string) coretypes.ItemRef {
 
 // SlotReservationsConformanceFacade is what the reservation suite drives: the
 // recurring schedule (to create and change occurrences), the reservations and
-// two test hooks.
+// the test hooks.
 type SlotReservationsConformanceFacade interface {
 	facade4calendarius.RecurringScheduleFacade
 	facade4calendarius.SlotReservationsFacade

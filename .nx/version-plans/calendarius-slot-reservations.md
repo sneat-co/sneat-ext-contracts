@@ -71,8 +71,9 @@ occurrence and a deleted contact take no new holds; a Space takes no new hold
 on a local date once it holds `SlotReservationsPerDayMax` (200) live holds
 there, or once the provider's storage for that date reaches budgets the
 provider defines (Calendarius: 512 KiB of JSON and 30,000 index entries by
-an upper-bound count), while releases and confirmations are never refused
-for capacity and never grow the record. The budgets bound what holds add;
+an upper-bound count), while releases and confirmations of live leases are
+never refused for capacity and never grow the record (a confirm of an
+expired lease is checked as a new hold, capacity included). The budgets bound what holds add;
 ordinary calendar data on the same record is not bounded by the contract
 and can fill it by itself, so ordinary writes get headroom, not a
 guarantee. Holds live on the date's day record, which every member's calendar
