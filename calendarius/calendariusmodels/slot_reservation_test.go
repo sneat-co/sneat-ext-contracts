@@ -538,8 +538,16 @@ func TestSlotReservation_Lease(t *testing.T) {
 	if lease.Confirmed() || !lease.LiveAt(at.Add(-time.Nanosecond)) || lease.LiveAt(at) || lease.LiveAt(at.Add(time.Minute)) {
 		t.Fatal("a lease is live before ExpiresAt only")
 	}
-	if !lease.SameHold(confirmed) {
-		t.Fatal("SameHold ignores ExpiresAt")
+	if !lease.SameHold(confirmed) || !(SlotReservation{LeaseID: "a"}).SameHold(SlotReservation{LeaseID: "b"}) {
+		t.Fatal("SameHold ignores ExpiresAt and LeaseID")
+	}
+	dublin, err := time.LoadLocation("Europe/Dublin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := SlotReservationExpiresAt(time.Date(2026, time.October, 22, 18, 0, 0, 123456789, dublin), 30*time.Minute)
+	if want := time.Date(2026, time.October, 22, 17, 30, 0, 123456000, time.UTC); !got.Equal(want) || got.Location() != time.UTC {
+		t.Fatalf("SlotReservationExpiresAt() = %v, want %v", got, want)
 	}
 	for _, hold := range []time.Duration{SlotReservationHoldMin, 30 * time.Minute, SlotReservationHoldMax} {
 		if err := ValidateSlotReservationHold(hold); err != nil {
@@ -549,6 +557,19 @@ func TestSlotReservation_Lease(t *testing.T) {
 	for _, hold := range []time.Duration{0, -time.Minute, SlotReservationHoldMin - time.Nanosecond, SlotReservationHoldMax + time.Nanosecond} {
 		if err := ValidateSlotReservationHold(hold); !errors.Is(err, ErrInvalidRecurringRequest) {
 			t.Errorf("hold %s: error = %v", hold, err)
+		}
+	}
+}
+
+func TestValidateSlotReservationLeaseID(t *testing.T) {
+	for _, leaseID := range []string{"a", "KZ3N7Q2X5V4RWHJ6PA0TCMDB8E", "lease-1_x", strings.Repeat("z", SlotReservationLeaseIDMaxBytes)} {
+		if err := ValidateSlotReservationLeaseID(leaseID); err != nil {
+			t.Errorf("%q: %v", leaseID, err)
+		}
+	}
+	for _, leaseID := range []string{"", " a", "a b", "a/b", "a.b", "é", "a\x00", strings.Repeat("z", SlotReservationLeaseIDMaxBytes+1)} {
+		if err := ValidateSlotReservationLeaseID(leaseID); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("%q: error = %v", leaseID, err)
 		}
 	}
 }

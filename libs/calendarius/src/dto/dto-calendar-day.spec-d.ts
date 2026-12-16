@@ -12,6 +12,7 @@ test('a Firestore day snapshot with reservations fits ICalendarDayBrief', () => 
     holder: { module: 'chess-raiders', collection: 'sessions', itemID: 'cm-personal-a1b2c3d4e5f60708' },
     requestID: 'r1',
     expiresAt: { seconds: 1792690200, nanoseconds: 0 },
+    leaseID: 'KZ3N7Q2X5V4RWHJ6PA0TCMDB8E',
   } as const;
   const confirmed = { ...reservation, expiresAt: undefined };
   expectTypeOf(confirmed).toExtend<ISlotReservation>();
@@ -34,6 +35,8 @@ test('a Firestore day snapshot with reservations fits ICalendarDayBrief', () => 
   expectTypeOf(mixed).toExtend<ISlotAdjustment>();
   expectTypeOf({ ...mixed, canceled: { ...mixed.canceled, at: '2026-10-22T10:00:00Z' } }).toExtend<ISlotAdjustment>();
   expectTypeOf({ happeningAdjustments: { hours: { slots: { '0': historyOnly } } } }).toExtend<ICalendarDayBrief>();
+  // Every stored hold carries its lease ID.
+  expectTypeOf<Omit<typeof reservation, 'leaseID'>>().not.toExtend<ISlotReservation>();
   // A reservation's resource is always a Contactus contact.
   expectTypeOf({ ...reservation, resource: { ...reservation.resource, module: 'other' } }).not.toExtend<ISlotReservation>();
 });

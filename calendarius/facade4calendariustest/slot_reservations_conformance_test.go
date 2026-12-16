@@ -17,19 +17,31 @@ import (
 // day level, independent of the Happening.
 type referenceOccurrence struct{ spaceID, happeningID, slotID, localDate string }
 
+// referenceReservationStore is the storage that every clock view of a
+// reference provider shares.
+type referenceReservationStore struct {
+	reserved map[referenceOccurrence][]calendariusmodels.SlotReservation
+	leases   int // acquisitions so far, for lease IDs
+}
+
 // referenceSlotReservations is a minimal in-memory provider proving the
 // reservation conformance suite is satisfiable. Its clock stands still until
 // AdvanceClock moves it.
 type referenceSlotReservations struct {
 	*referenceRecurringFacade
-	reserved map[referenceOccurrence][]calendariusmodels.SlotReservation
-	now      time.Time
+	*referenceReservationStore
+	now time.Time
 }
 
 var _ SlotReservationsConformanceFacade = (*referenceSlotReservations)(nil)
 
 func (f *referenceSlotReservations) AdvanceClock(d time.Duration) {
 	f.now = f.now.Add(d)
+}
+
+func (f *referenceSlotReservations) SecondClock() SlotReservationsConformanceFacade {
+	view := *f
+	return &view
 }
 
 func (f *referenceSlotReservations) validateWrite(userID, spaceID, happeningID, slotID, localDate string) error {
@@ -49,8 +61,8 @@ func (f *referenceSlotReservations) validateWrite(userID, spaceID, happeningID, 
 }
 
 // validatePair validates and authorizes a confirm or release of (holder,
-// requestID).
-func (f *referenceSlotReservations) validatePair(userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID string) error {
+// requestID, leaseID).
+func (f *referenceSlotReservations) validatePair(userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID, leaseID string) error {
 	if err := f.validateWrite(userID, spaceID, happeningID, slotID, localDate); err != nil {
 		return err
 	}
@@ -63,6 +75,9 @@ func (f *referenceSlotReservations) validatePair(userID, spaceID, happeningID, s
 	if err := calendariusmodels.ValidateSlotReservationRequestID(requestID); err != nil {
 		return err
 	}
+	if err := calendariusmodels.ValidateSlotReservationLeaseID(leaseID); err != nil {
+		return err
+	}
 	return validateOccurrenceDate(localDate)
 }
 
@@ -73,23 +88,28 @@ func (f *referenceSlotReservations) find(key referenceOccurrence, holder coretyp
 	})
 }
 
+// remove deletes the stored reservations of key that drop reports.
+func (f *referenceSlotReservations) remove(key referenceOccurrence, drop func(calendariusmodels.SlotReservation) bool) {
+	if list := slices.DeleteFunc(f.reserved[key], drop); len(list) == 0 {
+		delete(f.reserved, key)
+	} else {
+		f.reserved[key] = list
+	}
+}
+
 // pruneDay removes the expired leases of the Space's local date, as a
-// provider's reservation write to that day record does.
+// provider's write to that day record does.
 func (f *referenceSlotReservations) pruneDay(spaceID, localDate string) {
-	for key, list := range f.reserved {
+	for key := range f.reserved {
 		if key.spaceID == spaceID && key.localDate == localDate {
-			if list = slices.DeleteFunc(list, func(r calendariusmodels.SlotReservation) bool { return !r.LiveAt(f.now) }); len(list) == 0 {
-				delete(f.reserved, key)
-			} else {
-				f.reserved[key] = list
-			}
+			f.remove(key, func(r calendariusmodels.SlotReservation) bool { return !r.LiveAt(f.now) })
 		}
 	}
 }
 
-// checkNewHold applies ReserveSlot's step 2 to r on key, ignoring the
-// stored hold of r's own pair.
-func (f *referenceSlotReservations) checkNewHold(userID string, key referenceOccurrence, r calendariusmodels.SlotReservation) error {
+// checkEligible applies the checks of ReserveSlot's step 2 that concern the
+// occurrence and contact (not capacity or conflicts) to r on key.
+func (f *referenceSlotReservations) checkEligible(userID string, key referenceOccurrence, r calendariusmodels.SlotReservation) error {
 	if h := f.happenings[key.happeningID]; h == nil || h.spaceID != key.spaceID {
 		return facade4calendarius.ErrRecurringHappeningNotFound
 	} else if !h.active {
@@ -108,6 +128,15 @@ func (f *referenceSlotReservations) checkNewHold(userID string, key referenceOcc
 	}
 	if !slices.Contains(ConformanceReservationContactIDs, r.Resource.ItemID) {
 		return calendariusmodels.ErrInvalidRecurringRequest // missing or deleted contact
+	}
+	return nil
+}
+
+// checkNewHold applies ReserveSlot's step 2 to r on key, ignoring the
+// stored hold of r's own pair.
+func (f *referenceSlotReservations) checkNewHold(userID string, key referenceOccurrence, r calendariusmodels.SlotReservation) error {
+	if err := f.checkEligible(userID, key, r); err != nil {
+		return err
 	}
 	onDay := 0
 	self := func(occurrence referenceOccurrence, existing calendariusmodels.SlotReservation) bool {
@@ -136,12 +165,19 @@ func (f *referenceSlotReservations) checkNewHold(userID string, key referenceOcc
 }
 
 // store puts r on key in place of its pair's stored hold, if any, after
-// pruning the day.
+// pruning the day and removing every expired lease that conflicts with r.
 func (f *referenceSlotReservations) store(key referenceOccurrence, r calendariusmodels.SlotReservation) {
-	if i := f.find(key, r.Holder, r.RequestID); i >= 0 {
-		f.reserved[key] = slices.Delete(f.reserved[key], i, i+1)
-	}
+	f.remove(key, func(existing calendariusmodels.SlotReservation) bool {
+		return existing.Holder == r.Holder && existing.RequestID == r.RequestID
+	})
 	f.pruneDay(key.spaceID, key.localDate)
+	for occurrence := range f.reserved {
+		if occurrence.spaceID == key.spaceID {
+			f.remove(occurrence, func(existing calendariusmodels.SlotReservation) bool {
+				return !existing.LiveAt(f.now) && r.Conflicts(existing)
+			})
+		}
+	}
 	r.StartsAt = r.StartsAt.UTC()
 	f.reserved[key] = append(f.reserved[key], r)
 	slices.SortFunc(f.reserved[key], calendariusmodels.CompareSlotReservations)
@@ -176,46 +212,54 @@ func (f *referenceSlotReservations) ReserveSlot(_ context.Context, userID, space
 	if err := f.checkNewHold(userID, key, reservation); err != nil {
 		return none, err
 	}
-	reservation.ExpiresAt = f.now.Add(hold)
-	f.store(key, reservation)
+	f.leases++
+	reservation.ExpiresAt = calendariusmodels.SlotReservationExpiresAt(f.now, hold)
+	reservation.LeaseID = fmt.Sprintf("lease-%d", f.leases)
 	reservation.StartsAt = reservation.StartsAt.UTC()
+	f.store(key, reservation)
 	return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationAcquired, Reservation: reservation}, nil
 }
 
-func (f *referenceSlotReservations) ConfirmSlotReservation(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID string) (calendariusmodels.SlotReservationMutation, error) {
+func (f *referenceSlotReservations) ConfirmSlotReservation(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID, leaseID string) (calendariusmodels.SlotReservationMutation, error) {
 	var none calendariusmodels.SlotReservationMutation
-	if err := f.validatePair(userID, spaceID, happeningID, slotID, localDate, holder, requestID); err != nil {
+	if err := f.validatePair(userID, spaceID, happeningID, slotID, localDate, holder, requestID, leaseID); err != nil {
 		return none, err
 	}
 	key := referenceOccurrence{spaceID, happeningID, slotID, localDate}
 	i := f.find(key, holder, requestID)
-	if i < 0 {
-		return none, fmt.Errorf("%w: nothing held under the pair", facade4calendarius.ErrSlotReservationExpired)
+	if i < 0 || f.reserved[key][i].LeaseID != leaseID {
+		return none, fmt.Errorf("%w: nothing held under the pair and lease", facade4calendarius.ErrSlotReservationExpired)
 	}
 	stored := f.reserved[key][i]
 	if stored.Confirmed() {
 		return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationReplayed, Reservation: stored}, nil
 	}
-	if !stored.LiveAt(f.now) {
-		if err := f.checkNewHold(userID, key, stored); err != nil {
-			return none, fmt.Errorf("%w: %v", facade4calendarius.ErrSlotReservationExpired, err)
+	refuse := func(sentinel, cause error) (calendariusmodels.SlotReservationMutation, error) {
+		f.remove(key, func(r calendariusmodels.SlotReservation) bool { return r.LeaseID == leaseID })
+		f.pruneDay(spaceID, localDate)
+		return none, fmt.Errorf("%w: %v", sentinel, cause)
+	}
+	if stored.LiveAt(f.now) {
+		if err := f.checkEligible(userID, key, stored); err != nil {
+			return refuse(facade4calendarius.ErrSlotReservationVoided, err)
 		}
+	} else if err := f.checkNewHold(userID, key, stored); err != nil {
+		return refuse(facade4calendarius.ErrSlotReservationExpired, err)
 	}
 	stored.ExpiresAt = time.Time{}
 	f.store(key, stored)
 	return calendariusmodels.SlotReservationMutation{Disposition: calendariusmodels.SlotReservationConfirmed, Reservation: stored}, nil
 }
 
-func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID string) (calendariusmodels.SlotReleaseMutation, error) {
-	if err := f.validatePair(userID, spaceID, happeningID, slotID, localDate, holder, requestID); err != nil {
+func (f *referenceSlotReservations) ReleaseSlotReservation(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, holder coretypes.ItemRef, requestID, leaseID string) (calendariusmodels.SlotReleaseMutation, error) {
+	if err := f.validatePair(userID, spaceID, happeningID, slotID, localDate, holder, requestID, leaseID); err != nil {
 		return calendariusmodels.SlotReleaseMutation{}, err
 	}
 	key := referenceOccurrence{spaceID, happeningID, slotID, localDate}
-	i := f.find(key, holder, requestID)
-	if i < 0 {
+	if i := f.find(key, holder, requestID); i < 0 || f.reserved[key][i].LeaseID != leaseID {
 		return calendariusmodels.SlotReleaseMutation{Disposition: calendariusmodels.SlotReleaseAbsent}, nil
 	}
-	f.reserved[key] = slices.Delete(f.reserved[key], i, i+1)
+	f.remove(key, func(r calendariusmodels.SlotReservation) bool { return r.LeaseID == leaseID })
 	f.pruneDay(spaceID, localDate)
 	return calendariusmodels.SlotReleaseMutation{Disposition: calendariusmodels.SlotReleaseRemoved}, nil
 }
@@ -251,9 +295,11 @@ func (f *referenceSlotReservations) DeleteHappeningRecord(_ context.Context, spa
 func TestRunSlotReservationsFacadeConformance(t *testing.T) {
 	RunSlotReservationsFacadeConformance(t, func(*testing.T) SlotReservationsConformanceFacade {
 		return &referenceSlotReservations{
-			referenceRecurringFacade: newReferenceRecurringFacade(),
-			reserved:                 map[referenceOccurrence][]calendariusmodels.SlotReservation{},
-			now:                      time.Date(2026, time.October, 1, 9, 0, 0, 0, time.UTC),
+			referenceRecurringFacade:  newReferenceRecurringFacade(),
+			referenceReservationStore: &referenceReservationStore{reserved: map[referenceOccurrence][]calendariusmodels.SlotReservation{}},
+			// Sub-microsecond digits: ExpiresAt is truncated to the stored
+			// precision.
+			now: time.Date(2026, time.October, 1, 9, 0, 0, 123456789, time.UTC),
 		}
 	})
 }

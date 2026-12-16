@@ -38,9 +38,18 @@ const (
 	SlotReservationsPerDayMax = 200
 	// SlotReservationHoldMin and SlotReservationHoldMax bound the lease a
 	// ReserveSlot takes (ValidateSlotReservationHold). The consumer chooses
-	// the duration: e.g. 30 minutes covers a Stripe Checkout session.
+	// the duration (see SlotReservationsFacade.ReserveSlot for checkout
+	// guidance).
 	SlotReservationHoldMin = time.Minute
 	SlotReservationHoldMax = 24 * time.Hour
+	// SlotReservationLeaseIDMaxBytes bounds a lease ID
+	// (ValidateSlotReservationLeaseID).
+	SlotReservationLeaseIDMaxBytes = 64
+	// SlotReservationTimePrecision is the precision of the instants a
+	// provider stores and returns (Firestore keeps microseconds): ExpiresAt
+	// is truncated to it, so an acquired, replayed, confirmed or listed hold
+	// carries the same value.
+	SlotReservationTimePrecision = time.Microsecond
 )
 
 // SlotReservation holds the half-open interval [StartsAt, StartsAt+Minutes)
@@ -54,19 +63,25 @@ const (
 // ExpiresAt on (now >= ExpiresAt) an unconfirmed hold is expired: it blocks
 // nothing, counts toward no capacity and is not listed, whether or not the
 // provider has removed it from storage yet. A provider removes expired
-// leases lazily, and only in its reservation writes (ReserveSlot,
-// ConfirmSlotReservation, ReleaseSlotReservation) to the day record that
-// stores them; nothing depends on a cleanup task.
+// leases lazily: in its reservation writes to the day record that stores
+// them, and it may do so in any other write to that record (e.g. cancelling
+// or changing an occurrence); a new hold also removes every expired lease
+// that would conflict with it on the day records it reads (ReserveSlot), so
+// no two conflicting holds are ever stored at once. Nothing depends on a
+// cleanup task. Trade-off: confirming an expired lease is best effort and
+// fails once any such write removed it.
 //
-// Identity: (Holder, RequestID) identifies a reservation within one
-// occurrence while it is live. A repeat of the same pair with the same
-// interval and Resource (SameHold) is a replay; the same pair with another
-// interval or Resource is a request ID conflict. Nothing is remembered once
-// a hold is released or expired: a reserve of the pair after that is a new
-// request and takes a new lease, which lapses unless confirmed. So a late
-// duplicate of a reserve the consumer already released (or let expire)
-// holds only until its lease ends. Consumers use a fresh request ID for
-// every new attempt and never confirm a pair they released. One holder may
+// Identity: every acquisition gets a LeaseID, which the provider generates
+// (unique, unguessable) and ReserveSlot returns; ConfirmSlotReservation and
+// ReleaseSlotReservation quote it, and act only on the hold acquired under
+// it. (Holder, RequestID) identifies a reservation within one occurrence
+// while it is live: a repeat of the same pair with the same interval and
+// Resource (SameHold) is a replay and returns the stored hold with its
+// LeaseID; the same pair with another interval or Resource is a request ID
+// conflict. Nothing else is remembered once a hold is released or expired:
+// a reserve of the pair after that is a new request and takes a new lease
+// under a new LeaseID, which nobody holding the old LeaseID can confirm or
+// release, so it lapses. One holder may
 // hold several reservations under different request IDs, and its own
 // reservations may overlap each other (a reschedule reserves the new
 // interval before it releases the old one).
@@ -106,9 +121,17 @@ type SlotReservation struct {
 	RequestID string
 	// ExpiresAt is when an unconfirmed hold (a lease) lapses; zero for a
 	// confirmed hold. The provider sets it from its own clock, inside the
-	// write, as that time plus the requested hold duration; it is ignored on
-	// input (ReserveSlot) and by SameHold.
+	// write, as that time plus the requested hold duration, in UTC and
+	// truncated to SlotReservationTimePrecision; it is ignored on input
+	// (ReserveSlot) and by SameHold.
 	ExpiresAt time.Time
+	// LeaseID identifies the acquisition (ValidateSlotReservationLeaseID):
+	// the provider generates it when ReserveSlot acquires the hold, keeps it
+	// once confirmed, and returns it on every replay. It is ignored on input
+	// (ReserveSlot) and by SameHold. It is stored on the member-readable day
+	// record, so it distinguishes acquisitions; it is not a secret and not
+	// an authorisation.
+	LeaseID string
 }
 
 // Confirmed reports whether the hold is permanent (ExpiresAt zero).
@@ -120,6 +143,28 @@ func (v SlotReservation) Confirmed() bool {
 // lease has not lapsed yet (now before ExpiresAt).
 func (v SlotReservation) LiveAt(now time.Time) bool {
 	return v.Confirmed() || now.Before(v.ExpiresAt)
+}
+
+// ValidateSlotReservationLeaseID validates a lease ID quoted to
+// ConfirmSlotReservation or ReleaseSlotReservation, or stored by a
+// provider: 1..SlotReservationLeaseIDMaxBytes of ASCII [A-Za-z0-9_-].
+// Errors wrap ErrInvalidRecurringRequest.
+func ValidateSlotReservationLeaseID(leaseID string) error {
+	if leaseID == "" || len(leaseID) > SlotReservationLeaseIDMaxBytes {
+		return invalidRecurring("reservation leaseID must be 1..%d bytes", SlotReservationLeaseIDMaxBytes)
+	}
+	for i := 0; i < len(leaseID); i++ {
+		if c := leaseID[i]; c != '_' && c != '-' && (c < '0' || c > '9') && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+			return invalidRecurring("reservation leaseID must be ASCII letters, digits, '_' or '-'")
+		}
+	}
+	return nil
+}
+
+// SlotReservationExpiresAt is the ExpiresAt of a lease of hold taken at
+// now: now+hold in UTC, truncated to SlotReservationTimePrecision.
+func SlotReservationExpiresAt(now time.Time, hold time.Duration) time.Time {
+	return now.Add(hold).UTC().Truncate(SlotReservationTimePrecision)
 }
 
 // ValidateSlotReservationHold validates the lease duration a ReserveSlot
@@ -186,8 +231,8 @@ func (v SlotReservation) SameInterval(other SlotReservation) bool {
 }
 
 // SameHold reports whether other holds the same Resource over the same
-// interval as v (ExpiresAt is ignored): a repeat of a live reservation with
-// SameHold is a replay.
+// interval as v (ExpiresAt and LeaseID are ignored): a repeat of a live
+// reservation with SameHold is a replay.
 func (v SlotReservation) SameHold(other SlotReservation) bool {
 	return v.SameInterval(other) && v.Resource == other.Resource
 }
@@ -400,7 +445,8 @@ const (
 
 // SlotReservationMutation is the result of ReserveSlot and
 // ConfirmSlotReservation: what was done and the hold as now stored, with
-// StartsAt in UTC and ExpiresAt set for a lease (zero once confirmed).
+// StartsAt in UTC, ExpiresAt set for a lease (zero once confirmed) and its
+// LeaseID.
 type SlotReservationMutation struct {
 	Disposition SlotReservationDisposition
 	Reservation SlotReservation
@@ -411,11 +457,12 @@ type SlotReleaseDisposition string
 
 const (
 	// SlotReleaseRemoved: a hold, confirmed or not, was stored under
-	// (Holder, RequestID) and is removed.
+	// (Holder, RequestID) with the quoted LeaseID and is removed.
 	SlotReleaseRemoved SlotReleaseDisposition = "removed"
-	// SlotReleaseAbsent: nothing was stored under the pair; nothing changed.
-	// After a lease expired either answer is possible, depending on whether
-	// the provider already removed it.
+	// SlotReleaseAbsent: nothing was stored under the pair with the quoted
+	// LeaseID (nothing at all, or another acquisition's hold, which stays);
+	// nothing changed. After a lease expired either answer is possible,
+	// depending on whether the provider already removed it.
 	SlotReleaseAbsent SlotReleaseDisposition = "absent"
 )
 

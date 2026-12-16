@@ -23,6 +23,8 @@ func TestErrorSentinels(t *testing.T) {
 		ErrSlotTaken,
 		ErrOccurrenceCancelled,
 		ErrDayReservationCapacity,
+		ErrSlotReservationExpired,
+		ErrSlotReservationVoided,
 	}
 	for i, sentinel := range sentinels {
 		if sentinel == nil || !errors.Is(sentinel, sentinel) {
