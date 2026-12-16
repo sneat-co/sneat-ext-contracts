@@ -37,7 +37,9 @@ date, holder, requestID, LeaseID). Consumers bind each order durably to
 that key and quote it unchanged; decide abandonment against authorisation
 once, durably and mutually exclusively, before any release (once
 abandonment wins a later authorisation is voided and never captured; once
-authorisation wins nothing abandons it); never release a confirmed
+authorisation wins the checkout-abandonment timer never releases it, and a
+booking given up later is released only once the authorisation is voided or
+a full refund has completed); never release a confirmed
 acquisition while capture or settlement is uncertain (a timed-out capture
 may still land), and release an abandoned one only on definitive payment
 evidence (authorisation voided or a completed full refund; a reschedule of

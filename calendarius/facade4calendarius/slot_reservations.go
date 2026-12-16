@@ -118,7 +118,10 @@ type SlotReservationsFacade interface {
 	//     to be captured (the LeaseID still matches). Once abandonment wins,
 	//     a later authorisation is voided and never captured, and only then
 	//     may the lease be released (or left to lapse). Once authorisation
-	//     wins, no abandonment releases it.
+	//     wins, the checkout-abandonment timer never releases it; a booking
+	//     given up later (e.g. captured but unfulfillable) takes the
+	//     compensation path below: it is released only once the
+	//     authorisation is voided or a full refund has completed.
 	//   - Never release a CONFIRMED acquisition while its capture or
 	//     settlement is uncertain. A capture request that timed out may
 	//     still have been, or still be, executed (Paymentus records its
