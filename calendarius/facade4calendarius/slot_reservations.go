@@ -36,18 +36,24 @@ var (
 	// leaseID any more (released, replaced by another acquisition, or
 	// expired and already removed), or it expired and the re-check as a new
 	// hold refused it (the provider then removes it). It is final for that
-	// lease: the consumer gives up the booking (e.g. cancels the card
-	// authorisation), and no later confirm of that lease succeeds. Only that
-	// committed refusal wraps it (and ErrSlotReservationVoided): a provider
-	// never returns either for a failure to authorize, read or write, so a
-	// consumer that sees either may act on it as final.
+	// acquisition, i.e. for the exact key the consumer quoted (Space,
+	// Happening, slot, original local date, holder, requestID and leaseID):
+	// the consumer gives up the booking (e.g. cancels the card
+	// authorisation), and no later confirm under that key succeeds. A
+	// confirm quoting a wrong part of the key (e.g. an occurrence rebuilt
+	// from a schedule changed since) also answers it, while the acquisition
+	// itself is untouched, so consumers quote the key they persisted, never
+	// a reconstruction. Only that committed refusal wraps it (and
+	// ErrSlotReservationVoided): no method of SlotReservationsFacade returns
+	// either for a failure to authorize, read or write, so a consumer that
+	// sees either may act on it as final.
 	ErrSlotReservationExpired = errors.New("slot reservation expired")
 	// ErrSlotReservationVoided is returned by ConfirmSlotReservation when
 	// a LIVE lease can no longer be honoured: its occurrence was cancelled,
 	// its Happening closed or deleted, its slot removed or the series left
 	// its date, or its contact was deleted (the cause is in the message, not
-	// wrapped). The provider removes the lease. It is final for that lease
-	// like ErrSlotReservationExpired: the consumer cancels the authorisation
+	// wrapped). The provider removes the lease. It is final for that
+	// acquisition like ErrSlotReservationExpired: the consumer cancels the authorisation
 	// instead of capturing.
 	ErrSlotReservationVoided = errors.New("slot reservation voided")
 )
@@ -91,19 +97,38 @@ type SlotReservationsFacade interface {
 	// sessions last at least 30 minutes) take e.g. a 45-minute hold and set
 	// the session's expires_at from the returned ExpiresAt minus a margin
 	// (e.g. 10 minutes), so a completed payment's confirm arrives while the
-	// lease lives. Confirm when the payment is authorised, capture only
-	// after the confirm succeeded, and release (quoting the LeaseID) when
-	// capture definitively fails or the booking is abandoned: a confirmed
-	// hold never lapses on its own.
+	// lease lives. Confirm when the payment is authorised and capture only
+	// after the confirm succeeded: a confirmed hold never lapses on its own.
 	//
-	// Consumer obligations (see Outcomes below): persist the LeaseID with
-	// the acquisition before acting on it; serialise the capture and the
-	// release decisions of one acquisition (one worker, a lock or a state
-	// transition), because the LeaseID tells acquisitions apart, not two
-	// conflicting decisions about the same one: a worker that confirmed and
-	// captures while another releases the same lease sells a slot that is
-	// no longer held; and reconcile every uncertain outcome by retrying the
-	// same command with the same LeaseID until it answers definitively.
+	// Consumer obligations (see Outcomes below; CommittedMe records its own
+	// in sneat-co/commitius spec/features/committedme-accountability/
+	// one-off-goal-session.md, lines 137-144):
+	//   - Bind each order durably to its acquisition key (Space, Happening,
+	//     slot, original local date, holder, requestID, LeaseID) before
+	//     acting on the lease, and quote exactly that key in every later
+	//     command; never rebuild it from the current schedule.
+	//   - Never release a CONFIRMED acquisition while its capture or
+	//     settlement is uncertain. A capture request that timed out may
+	//     still have been, or still be, executed (Paymentus records its
+	//     capture decision before calling the payment provider), so a
+	//     timeout is not "not captured", and a lock or a single worker
+	//     does not make it so: the first worker can exit, its lock with it,
+	//     before the capture lands. Release a confirmed acquisition only on
+	//     definitive payment evidence: the authorisation voided or the
+	//     payment refunded, never on a timeout or an abandonment timer
+	//     alone.
+	//   - Recover after a process failure from the durable binding, in both
+	//     directions: an order whose confirm may have committed (e.g. the
+	//     process crashed after confirming, before recording its payment
+	//     decision) is found by recovery, which retries the confirm under
+	//     the same key and then captures or voids, and releases only once
+	//     the payment is definitively voided or refunded; an order whose
+	//     payment completed while the lease was unconfirmed is confirmed
+	//     (or, on a refusal, voided or refunded).
+	//   - Reconcile every uncertain outcome by retrying the same command
+	//     with the same key until it answers definitively.
+	// An unconfirmed lease whose payment definitively failed or was never
+	// authorised may be released (quoting the LeaseID) or left to lapse.
 	//
 	// Outcomes: a failure to authorize, read or write storage (any error
 	// other than the documented sentinels) is ambiguous: the write may have
@@ -111,7 +136,9 @@ type SlotReservationsFacade interface {
 	// timed out). Every command is safe to retry with the same arguments,
 	// and the retry tells what happened: a reserve that committed returns
 	// replayed with the same LeaseID while the lease lives (so a consumer
-	// that never received the LeaseID gets it this way); a confirm that
+	// that never received the LeaseID gets it this way; after the lease
+	// expired a retry is a new request and acquires under a new LeaseID,
+	// and the lost one lapses unconfirmed); a confirm that
 	// committed returns replayed with the original LeaseID; a confirm
 	// refusal that committed returns ErrSlotReservationExpired (even if the
 	// lost answer was ErrSlotReservationVoided), since the lease is gone; a
@@ -225,7 +252,7 @@ type SlotReservationsFacade interface {
 	//     and returns ErrSlotReservationExpired (the cause is in the message,
 	//     not wrapped).
 	// ErrSlotReservationExpired and ErrSlotReservationVoided are definitive
-	// and final for that lease: the removal is committed before the error is
+	// and final for that acquisition key: the removal is committed before the error is
 	// returned, so no redelivered confirm of it succeeds later. Any other
 	// error (authorization, reading or writing storage) is ambiguous, never
 	// one of those two sentinels: the confirm may have committed while its

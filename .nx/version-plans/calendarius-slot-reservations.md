@@ -27,12 +27,20 @@ sentinels `ErrSlotTaken`, `ErrOccurrenceCancelled`,
 checkout plus webhook latency (e.g. 45 minutes with a Stripe Checkout whose
 `expires_at` is the returned ExpiresAt minus 10 minutes). Any other error is
 ambiguous: the write may have committed while its acknowledgement was lost,
-so the consumer retries the same command with the same LeaseID, which is
-safe (a committed reserve or confirm answers `replayed` with the original
-LeaseID, a committed confirm refusal `ErrSlotReservationExpired`, a
-committed release `absent`). Consumers persist the LeaseID, serialise the
-capture and release decisions of one acquisition, and reconcile uncertain
-outcomes that way. `RecurringScheduleFacade` and `Occurrence` are
+so the consumer retries the same command with the same acquisition key,
+which is safe (a committed confirm answers `replayed` with the original
+LeaseID, a committed reserve too while its lease lives (after expiry a
+retry acquires under a new LeaseID), a committed confirm refusal
+`ErrSlotReservationExpired`, a committed release `absent`). Refusals are
+final for the exact key quoted (Space, Happening, slot, original local
+date, holder, requestID, LeaseID). Consumers bind each order durably to
+that key and quote it unchanged, never release a confirmed acquisition
+while capture or settlement is uncertain (a timed-out capture may still
+land), release it only on definitive payment evidence (authorisation
+voided or payment refunded), recover after process failure in both
+directions (a confirm that committed before a crash is found and captured
+or voided), and reconcile uncertain outcomes by retrying; CommittedMe's
+obligations are in commitius `one-off-goal-session.md` lines 137-144. `RecurringScheduleFacade` and `Occurrence` are
 unchanged, so existing implementations keep compiling.
 
 `calendariusmodels.SlotReservation` holds a Contactus contact (`Resource`)
@@ -93,11 +101,14 @@ no contacts. It checks that a refused confirm physically removes the lease
 (a release under its LeaseID then finds nothing, and restoring the contact
 does not bring it back), that a lease ID is never issued twice and binds
 holder, request and occurrence too, and that a new hold keeps unrelated
-expired leases on other day records.
+expired leases on other day records, and that releasing an expired lease
+removes it (a delayed confirm is refused).
 
 Index entries on a day record (Firestore's single-field rules: 2 per scalar,
 2 per map plus its subfields, 2 per array plus 1 per element; at most 40,000
-per document, which a day record must never reach). Reservations record
+per document). Reservations are budgeted; ordinary calendar data is not,
+and bounding it is tracked separately in
+https://github.com/sneat-co/calendarius/issues/228. Reservations record
 nothing in the occurrence's request IDs. Calendarius counts a record's
 entries with an upper bound (the fields of maps inside arrays counted as if
 indexed) and refuses new holds from 30,000: a hold adds at most 41 by that
@@ -106,8 +117,8 @@ is about 160 fully loaded occurrence adjustments (61 each). The ordinary
 calendar data on the same record is not bounded per day (nothing limits
 how many occurrences one Space adjusts on one date), so ordinary writes can
 still approach 40,000, and Firestore's 8 MiB of index data per document, by
-themselves; that is unchanged from before reservations and is not
-addressed here.
+themselves; that is unchanged from before reservations and is tracked in
+calendarius#228, not addressed here.
 
 Behaviour changes for existing callers:
 `ValidateRecurringRequestID` refuses request IDs that are not valid UTF-8 or

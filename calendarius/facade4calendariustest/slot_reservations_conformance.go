@@ -622,6 +622,23 @@ func RunSlotReservationsFacadeConformance(
 		mustReserve(t, facade, id, reservation(18, 0, 30, "c", "c1"), calendariusmodels.SlotReservationAcquired)
 	})
 
+	t.Run("ReleaseRemovesAnExpiredLease", func(t *testing.T) {
+		// An abandoned lease expires with no other write on its day record,
+		// then the consumer releases it: whatever the release answers, the
+		// lease is gone, so a delayed confirm of it (which would succeed on
+		// the still-free interval) is refused.
+		facade := fresh(t)
+		id := create(t, facade, ConformanceRecurringRequest("create-release-expired"))
+		a1 := reservation(18, 0, 30, "a", "a1")
+		mustReserve(t, facade, id, a1, calendariusmodels.SlotReservationAcquired)
+		facade.AdvanceClock(hold)
+		result, err := releaseAt(facade, space, id, date, a1.Holder, a1.RequestID)
+		if err != nil || (result.Disposition != calendariusmodels.SlotReleaseRemoved && result.Disposition != calendariusmodels.SlotReleaseAbsent) {
+			t.Fatalf("ReleaseSlotReservation(expired a1) = (%+v, %v)", result, err)
+		}
+		mustNotConfirm(t, facade, id, a1)
+	})
+
 	t.Run("LeasesExpireAndStopBlocking", func(t *testing.T) {
 		facade := fresh(t)
 		id := create(t, facade, ConformanceRecurringRequest("create-expiry"))
