@@ -191,3 +191,17 @@ func TestAppendRequestID(t *testing.T) {
 		t.Fatalf("history = %d items, first %q", len(history), history[0])
 	}
 }
+
+func TestRecurringMutationOptionsValidate(t *testing.T) {
+	if err := (RecurringMutationOptions{}).Validate(); err != nil {
+		t.Fatalf("zero options: %v", err)
+	}
+	for version, valid := range map[int64]bool{
+		-1: false, 0: true, 1: true, EventHappeningMaxSafeInteger: true, EventHappeningMaxSafeInteger + 1: false,
+	} {
+		err := RecurringMutationOptions{ExpectedVersion: &version}.Validate()
+		if valid && err != nil || !valid && !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("expectedVersion %d: error = %v, want valid=%v", version, err, valid)
+		}
+	}
+}

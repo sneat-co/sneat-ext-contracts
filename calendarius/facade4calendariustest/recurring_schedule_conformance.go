@@ -212,6 +212,156 @@ func RunRecurringScheduleFacadeConformance(
 			t.Fatalf("CancelOccurrence(closed) error = %v", err)
 		}
 	})
+
+	// version reads the stored RecurringHappening.Version.
+	version := func(t *testing.T, facade facade4calendarius.RecurringScheduleFacade, happeningID string) int64 {
+		t.Helper()
+		got, err := facade.GetRecurring(ctx, space, happeningID)
+		if err != nil {
+			t.Fatalf("GetRecurring() error = %v", err)
+		}
+		return got.Version
+	}
+	expecting := func(version int64) calendariusmodels.RecurringMutationOptions {
+		return calendariusmodels.RecurringMutationOptions{ExpectedVersion: &version}
+	}
+
+	t.Run("EveryAppliedMutationIncrementsVersionOnce", func(t *testing.T) {
+		facade := newFacade(t)
+		id := create(t, facade, "create-version")
+		want := version(t, facade, id)
+		if want != 0 {
+			t.Fatalf("version before the first mutation = %d, want 0", want)
+		}
+		moved := time.Date(2026, time.October, 30, 9, 30, 0, 0, dublin)
+		none := calendariusmodels.RecurringMutationOptions{}
+		for _, mutation := range []struct {
+			name  string
+			apply func(requestID string) error
+		}{
+			{"cancel", func(requestID string) error {
+				return facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-22", "mentor away", requestID)
+			}},
+			{"reschedule", func(requestID string) error {
+				return facade.RescheduleOccurrence(ctx, user, space, id, "0", "2026-10-29", moved, requestID)
+			}},
+			{"reschedule with zero options", func(requestID string) error {
+				return facade.RescheduleOccurrenceWithOptions(ctx, user, space, id, "0", "2026-10-29", moved, requestID, none)
+			}},
+			{"participants", func(requestID string) error {
+				return facade.SetParticipants(ctx, user, space, id, []string{"member1"}, requestID)
+			}},
+			{"participants with zero options", func(requestID string) error {
+				return facade.SetParticipantsWithOptions(ctx, user, space, id, []string{"member1"}, requestID, none)
+			}},
+		} {
+			// The second request changes nothing but still is a new mutation.
+			for _, requestID := range []string{mutation.name + " 1", mutation.name + " 2"} {
+				want++
+				for _, attempt := range []string{"first", "replay"} {
+					if err := mutation.apply(requestID); err != nil {
+						t.Fatalf("%s (%s) error = %v", requestID, attempt, err)
+					}
+					if got := version(t, facade, id); got != want {
+						t.Fatalf("version after %s (%s) = %d, want %d", requestID, attempt, got, want)
+					}
+				}
+			}
+		}
+		// Refused mutations leave it alone.
+		if err := facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-23", "", "refused"); !errors.Is(err, facade4calendarius.ErrOccurrenceNotFound) {
+			t.Fatalf("CancelOccurrence(not an occurrence) error = %v", err)
+		}
+		if got := version(t, facade, id); got != want {
+			t.Fatalf("version after a refused mutation = %d, want %d", got, want)
+		}
+	})
+
+	t.Run("ExpectedVersionRefusesStaleMutations", func(t *testing.T) {
+		facade := newFacade(t)
+		id := create(t, facade, "create-expected-version")
+		base := version(t, facade, id)
+		first := time.Date(2026, time.October, 22, 19, 0, 0, 0, dublin)
+		stale := time.Date(2026, time.October, 22, 20, 0, 0, 0, dublin)
+		reschedule := func(start time.Time, requestID string, expected int64) error {
+			return facade.RescheduleOccurrenceWithOptions(ctx, user, space, id, "0", "2026-10-22", start, requestID, expecting(expected))
+		}
+		setParticipants := func(participant, requestID string, expected int64) error {
+			return facade.SetParticipantsWithOptions(ctx, user, space, id, []string{participant}, requestID, expecting(expected))
+		}
+		assertState := func(step string, wantVersion int64, wantStart time.Time, wantParticipant string) {
+			t.Helper()
+			got, err := facade.GetRecurring(ctx, space, id)
+			if err != nil || got.Version != wantVersion || !slices.Equal(got.Participants, []string{wantParticipant}) {
+				t.Fatalf("%s: GetRecurring() = (%+v, %v), want version %d with %s", step, got, err, wantVersion, wantParticipant)
+			}
+			if o := expand(t, facade, id)[0]; !o.Start.Equal(wantStart) {
+				t.Fatalf("%s: occurrence = %+v, want start %v", step, o, wantStart)
+			}
+		}
+
+		if err := reschedule(first, "move-1", base); err != nil {
+			t.Fatalf("reschedule at the current version: %v", err)
+		}
+		assertState("reschedule", base+1, first, "mentor1")
+		if err := setParticipants("a", "people-1", base+1); err != nil {
+			t.Fatalf("participants at the current version: %v", err)
+		}
+		assertState("participants", base+2, first, "a")
+
+		// The replay check comes first: the quoted versions are stale by now.
+		if err := reschedule(first, "move-1", base); err != nil {
+			t.Fatalf("reschedule replay: %v", err)
+		}
+		if err := setParticipants("a", "people-1", base+1); err != nil {
+			t.Fatalf("participants replay: %v", err)
+		}
+		assertState("replays", base+2, first, "a")
+
+		for _, expected := range []int64{base, base + 1, base + 3} {
+			if err := reschedule(stale, "move-2", expected); !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
+				t.Fatalf("reschedule expecting %d: error = %v, want ErrEventHappeningVersionConflict", expected, err)
+			}
+			if err := setParticipants("b", "people-2", expected); !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
+				t.Fatalf("participants expecting %d: error = %v, want ErrEventHappeningVersionConflict", expected, err)
+			}
+		}
+		assertState("conflicts", base+2, first, "a")
+
+		// A conflict did not record its request ID, so it can still be applied.
+		if err := reschedule(stale, "move-2", base+2); err != nil {
+			t.Fatalf("reschedule after a conflict: %v", err)
+		}
+		if err := setParticipants("b", "people-2", base+3); err != nil {
+			t.Fatalf("participants after a conflict: %v", err)
+		}
+		assertState("applied after conflicts", base+4, stale, "b")
+
+		// An unchanged mutation, and one of another occurrence, are barriers too.
+		if err := setParticipants("b", "people-3", base+4); err != nil {
+			t.Fatalf("unchanged participants: %v", err)
+		}
+		if err := reschedule(first, "move-delayed", base+4); !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
+			t.Fatalf("reschedule delayed past an unchanged mutation: error = %v, want ErrEventHappeningVersionConflict", err)
+		}
+		if err := facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-29", "", "cancel-other"); err != nil {
+			t.Fatalf("CancelOccurrence() error = %v", err)
+		}
+		if err := setParticipants("c", "people-delayed", base+5); !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
+			t.Fatalf("participants delayed past a cancellation: error = %v, want ErrEventHappeningVersionConflict", err)
+		}
+		assertState("barriers", base+6, stale, "b")
+
+		for _, expected := range []int64{-1, calendariusmodels.EventHappeningMaxSafeInteger + 1} {
+			if err := reschedule(first, "move-malformed", expected); !errors.Is(err, calendariusmodels.ErrInvalidRecurringRequest) {
+				t.Errorf("reschedule expecting %d: error = %v, want ErrInvalidRecurringRequest", expected, err)
+			}
+			if err := setParticipants("c", "people-malformed", expected); !errors.Is(err, calendariusmodels.ErrInvalidRecurringRequest) {
+				t.Errorf("participants expecting %d: error = %v, want ErrInvalidRecurringRequest", expected, err)
+			}
+		}
+	})
+
 	t.Run("LateRetryNeverUndoesNewerChange", func(t *testing.T) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-retry")

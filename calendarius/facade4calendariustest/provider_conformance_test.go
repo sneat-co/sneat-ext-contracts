@@ -88,6 +88,7 @@ func (h *referenceProviderHarness) Observe(t *testing.T, spaceID string) EventHa
 			SpaceID: spaceID, ID: event.ID, Type: string(event.Type), Kind: string(event.Kind), Status: string(event.Status),
 			Version: event.Version, Spec: event.Spec(), CanonicalRecurrence: canonicalRecurrence,
 			Prices: cloneHappeningPrices(event.Prices), Linkage: linkage, RelatedIDs: append([]string(nil), link.relatedIDs...),
+			ParticipantIDs: cloneParticipantIDs(event.ParticipantIDs),
 		})
 	}
 	for scope, receipt := range h.facade.ops {

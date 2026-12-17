@@ -279,18 +279,49 @@ func isCleanText(s string) bool {
 	return strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
-// ValidateRecurringParticipants validates a participant ID list (may be empty).
+// ValidateRecurringParticipants validates a participant ID list (may be empty):
+// at most RecurringParticipantsMax distinct, non-blank IDs of at most
+// RecurringParticipantIDMaxBytes each. Event Happening requests follow the
+// same rules, reported as ErrInvalidEventHappening by their facade.
 func ValidateRecurringParticipants(participants []string) error {
+	if err := validateParticipantIDs(participants); err != nil {
+		return invalidRecurring("%v", err)
+	}
+	return nil
+}
+
+// validateParticipantIDs is the one rule set for the participant IDs stored on
+// a Happening, whichever facade writes them.
+func validateParticipantIDs(participants []string) error {
 	if len(participants) > RecurringParticipantsMax {
-		return invalidRecurring("participants must contain at most %d items", RecurringParticipantsMax)
+		return fmt.Errorf("participants must contain at most %d items", RecurringParticipantsMax)
 	}
 	for i, id := range participants {
 		if strings.TrimSpace(id) == "" || len(id) > RecurringParticipantIDMaxBytes {
-			return invalidRecurring("participants[%d] is empty or too long", i)
+			return fmt.Errorf("participants[%d] is empty or too long", i)
 		}
 		if slices.Contains(participants[:i], id) {
-			return invalidRecurring("participants[%d] %q is duplicated", i, id)
+			return fmt.Errorf("participants[%d] %q is duplicated", i, id)
 		}
+	}
+	return nil
+}
+
+// RecurringMutationOptions are the optional conditions of a recurring
+// mutation. The zero value sets none.
+type RecurringMutationOptions struct {
+	// ExpectedVersion, when not nil, is the RecurringHappening.Version the
+	// mutation is based on; another stored Version refuses it. 0 is a real
+	// expectation (a Happening no occurrence mutation has touched yet), not
+	// "unset".
+	ExpectedVersion *int64
+}
+
+// Validate checks the options in isolation. Errors wrap
+// ErrInvalidRecurringRequest.
+func (v RecurringMutationOptions) Validate() error {
+	if v.ExpectedVersion != nil && (*v.ExpectedVersion < 0 || *v.ExpectedVersion > EventHappeningMaxSafeInteger) {
+		return invalidRecurring("expectedVersion must be between 0 and %d", EventHappeningMaxSafeInteger)
 	}
 	return nil
 }
