@@ -10,6 +10,7 @@ export * from './goal-terms';
 export * from './reviewed-create';
 export * from './goal-accountability';
 export * from './commitment-pages';
+export * from './async-actions';
 
 // Commitius currently specializes the maintained list extension. Keeping these
 // aliases in its contract gives hosts a Commitius-owned API boundary while the
