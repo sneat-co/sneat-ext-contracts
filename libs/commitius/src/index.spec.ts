@@ -22,4 +22,9 @@ describe('Commitius public boundary', () => {
     const injector = Injector.create({ providers: [{ provide: commitius.COMMITIUS_SERVICE, useValue: service }] });
     expect(injector.get(commitius.COMMITIUS_SERVICE)).toBe(service);
   });
+  it('exports the async action runtime helpers', () => {
+    expect(commitius.COMMITTEDME_ASYNC_ACTION_NAMES).toHaveLength(6);
+    expect(commitius.isCommittedMeAsyncActionName('goal_book')).toBe(true);
+    expect(commitius.isCommittedMeAsyncEnvelope({ status: 'confirming', attemptID: 'a', targetID: 't' })).toBe(true);
+  });
 });
