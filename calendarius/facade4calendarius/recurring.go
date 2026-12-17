@@ -78,6 +78,16 @@ var (
 // ID was already applied there is a no-op, even after later requests, so a
 // late retry never undoes a newer change. CancelHappening is terminal; a
 // replay is a no-op.
+//
+// Versioning: every applied CancelOccurrence, RescheduleOccurrence and
+// SetParticipants (with or without options) increments
+// RecurringHappening.Version by exactly 1, in the transaction that writes the
+// change, even when the resulting adjustment or participant list equals the
+// stored one. A replayed requestID and a refused call never move it. This is
+// what makes calendariusmodels.RecurringMutationOptions.ExpectedVersion a
+// barrier: once any mutation based on a Version is applied, a delayed one that
+// expects the same Version is refused. Version belongs to the whole Happening,
+// so a mutation of another occurrence moves it too.
 type RecurringScheduleFacade interface {
 	RecurringHappeningsFacade
 
@@ -108,12 +118,39 @@ type RecurringScheduleFacade interface {
 		requestID string,
 	) error
 
+	// RescheduleOccurrenceWithOptions is RescheduleOccurrence under options;
+	// the zero options make the two the same call, and they share the
+	// occurrence's request IDs. Malformed options wrap
+	// calendariusmodels.ErrInvalidRecurringRequest. The order of the checks is
+	// part of the contract: a requestID already applied to the occurrence is a
+	// successful no-op whatever ExpectedVersion says; only then a Version
+	// other than ExpectedVersion returns ErrEventHappeningVersionConflict,
+	// which changes nothing and does not record requestID.
+	RescheduleOccurrenceWithOptions(
+		ctx context.Context,
+		userID, spaceID, happeningID, slotID, localDate string,
+		newStart time.Time,
+		requestID string,
+		options calendariusmodels.RecurringMutationOptions,
+	) error
+
 	// SetParticipants replaces the participant ID list.
 	SetParticipants(
 		ctx context.Context,
 		userID, spaceID, happeningID string,
 		participants []string,
 		requestID string,
+	) error
+
+	// SetParticipantsWithOptions is SetParticipants under options, with the
+	// rules of RescheduleOccurrenceWithOptions; the request IDs it checks
+	// first are the Happening's.
+	SetParticipantsWithOptions(
+		ctx context.Context,
+		userID, spaceID, happeningID string,
+		participants []string,
+		requestID string,
+		options calendariusmodels.RecurringMutationOptions,
 	) error
 
 	// CancelHappening cancels the whole recurring Happening; already

@@ -6,7 +6,10 @@ package facade4calendariustest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -504,7 +507,12 @@ func RunEventHappeningsFacadeConformance(
 		if sameUpdate.Disposition != calendariusmodels.EventHappeningUnchanged {
 			t.Fatalf("same update disposition = %q, want unchanged", sameUpdate.Disposition)
 		}
+		if sameUpdate.Event.Version != updated.Event.Version+1 {
+			t.Fatalf("same update version = %d, want %d", sameUpdate.Event.Version, updated.Event.Version+1)
+		}
 	})
+
+	runEventHappeningParticipantsConformance(t, newFacade)
 
 	t.Run("StaleExpectedVersionFailsWithoutChangingEvent", func(t *testing.T) {
 		facade := newFacade(t)
@@ -576,6 +584,181 @@ func RunEventHappeningsFacadeConformance(
 			t.Fatalf("concurrent create count = %d, want 1", created)
 		}
 	})
+}
+
+// runEventHappeningParticipantsConformance verifies participants on Event
+// Happenings and the version barrier of UpdateEventHappening.
+func runEventHappeningParticipantsConformance(
+	t *testing.T,
+	newFacade func(t *testing.T) facade4calendarius.EventHappeningsFacade,
+) {
+	t.Helper()
+	ctx := context.Background()
+	const user, space = conformanceUserID, conformanceSpaceID
+
+	t.Run("ParticipantIDsAreExcludedFromFirestore", func(t *testing.T) {
+		field, ok := reflect.TypeFor[calendariusmodels.EventHappening]().FieldByName("ParticipantIDs")
+		if !ok || field.Tag.Get("firestore") != "-" {
+			t.Fatalf(`EventHappening.ParticipantIDs tag = %q, want firestore:"-": receipts must not store participants`, field.Tag)
+		}
+	})
+
+	create := func(t *testing.T, facade facade4calendarius.EventHappeningsFacade, requestID string, participants ...string) calendariusmodels.EventHappening {
+		t.Helper()
+		created, err := facade.CreateEventHappening(ctx, user, space, participantsCreateRequest(requestID, participants...))
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		if created.Disposition != calendariusmodels.EventHappeningCreated || !slices.Equal(created.Event.ParticipantIDs, participants) {
+			t.Fatalf("create = %+v, want created with participants %v", created, participants)
+		}
+		return created.Event
+	}
+	// assertStored checks the list and version both reads return.
+	assertStored := func(t *testing.T, facade facade4calendarius.EventHappeningsFacade, eventID string, version int64, participants ...string) {
+		t.Helper()
+		got, err := facade.GetEventHappening(ctx, user, space, eventID)
+		if err != nil || got.Version != version || !slices.Equal(got.ParticipantIDs, participants) {
+			t.Fatalf("GetEventHappening() = (%+v, %v), want version %d with participants %v", got, err, version, participants)
+		}
+		listed, err := facade.ListEventHappenings(ctx, user, space)
+		if err != nil || len(listed) != 1 || listed[0].Version != version || !slices.Equal(listed[0].ParticipantIDs, participants) {
+			t.Fatalf("ListEventHappenings() = (%+v, %v), want version %d with participants %v", listed, err, version, participants)
+		}
+	}
+
+	t.Run("ParticipantsAreReplacedKeptAndCleared", func(t *testing.T) {
+		facade := newFacade(t)
+		event := create(t, facade, "create-participants", "buyer1")
+		assertStored(t, facade, event.ID, event.Version, "buyer1")
+		version := event.Version
+		for _, step := range []struct {
+			name         string
+			title        *string
+			participants *[]string
+			disposition  calendariusmodels.EventHappeningMutationDisposition
+			want         []string
+		}{
+			{"add", nil, &[]string{"buyer1", "mentor1"}, calendariusmodels.EventHappeningChanged, []string{"buyer1", "mentor1"}},
+			{"same", nil, &[]string{"buyer1", "mentor1"}, calendariusmodels.EventHappeningUnchanged, []string{"buyer1", "mentor1"}},
+			{"reorder", nil, &[]string{"mentor1", "buyer1"}, calendariusmodels.EventHappeningChanged, []string{"mentor1", "buyer1"}},
+			{"nil with a title keeps them", ptr("Renamed"), nil, calendariusmodels.EventHappeningChanged, []string{"mentor1", "buyer1"}},
+			{"nil alone keeps them", nil, nil, calendariusmodels.EventHappeningUnchanged, []string{"mentor1", "buyer1"}},
+			{"together with the title", ptr("Again"), &[]string{"buyer1"}, calendariusmodels.EventHappeningChanged, []string{"buyer1"}},
+			{"clear", nil, &[]string{}, calendariusmodels.EventHappeningChanged, nil},
+			{"clear again", nil, &[]string{}, calendariusmodels.EventHappeningUnchanged, nil},
+		} {
+			updated, err := facade.UpdateEventHappening(ctx, user, space, event.ID, calendariusmodels.UpdateEventHappeningRequest{
+				RequestID: "participants " + step.name, ExpectedVersion: version, Title: step.title, Participants: step.participants,
+			})
+			if err != nil {
+				t.Fatalf("%s: %v", step.name, err)
+			}
+			version++
+			if updated.Disposition != step.disposition || updated.Event.Version != version || !slices.Equal(updated.Event.ParticipantIDs, step.want) {
+				t.Fatalf("%s = %+v, want %s at version %d with participants %v", step.name, updated, step.disposition, version, step.want)
+			}
+			if step.title != nil && updated.Event.Title != *step.title {
+				t.Fatalf("%s: title = %q, want %q", step.name, updated.Event.Title, *step.title)
+			}
+			assertStored(t, facade, event.ID, version, step.want...)
+		}
+	})
+
+	t.Run("InvalidParticipantsAreRefused", func(t *testing.T) {
+		facade := newFacade(t)
+		event := create(t, facade, "create-valid-participants", "buyer1")
+		tooMany := make([]string, calendariusmodels.RecurringParticipantsMax+1)
+		for i := range tooMany {
+			tooMany[i] = fmt.Sprintf("p%d", i)
+		}
+		for name, participants := range map[string][]string{
+			"empty ID":  {"buyer1", ""},
+			"blank ID":  {" "},
+			"duplicate": {"buyer1", "buyer1"},
+			"too long":  {strings.Repeat("x", calendariusmodels.RecurringParticipantIDMaxBytes+1)},
+			"too many":  tooMany,
+		} {
+			if _, err := facade.CreateEventHappening(ctx, user, space, participantsCreateRequest("create "+name, participants...)); !errors.Is(err, facade4calendarius.ErrInvalidEventHappening) {
+				t.Errorf("create with %s: error = %v, want ErrInvalidEventHappening", name, err)
+			}
+			if _, err := facade.UpdateEventHappening(ctx, user, space, event.ID, calendariusmodels.UpdateEventHappeningRequest{
+				RequestID: "update " + name, ExpectedVersion: event.Version, Participants: &participants,
+			}); !errors.Is(err, facade4calendarius.ErrInvalidEventHappening) {
+				t.Errorf("update with %s: error = %v, want ErrInvalidEventHappening", name, err)
+			}
+		}
+		assertStored(t, facade, event.ID, event.Version, "buyer1")
+	})
+
+	t.Run("ReplayDoesNotStateParticipants", func(t *testing.T) {
+		facade := newFacade(t)
+		event := create(t, facade, "create-replayed", "buyer1")
+		request := calendariusmodels.UpdateEventHappeningRequest{
+			RequestID: "update-replayed", ExpectedVersion: event.Version, Participants: &[]string{"buyer1", "mentor1"},
+		}
+		updated, err := facade.UpdateEventHappening(ctx, user, space, event.ID, request)
+		if err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		createReplay, err := facade.CreateEventHappening(ctx, user, space, participantsCreateRequest("create-replayed", "buyer1"))
+		if err != nil || createReplay.Disposition != calendariusmodels.EventHappeningReused ||
+			createReplay.Event.ID != event.ID || createReplay.Event.ParticipantIDs != nil {
+			t.Fatalf("create replay = (%+v, %v), want reused with nil ParticipantIDs", createReplay, err)
+		}
+		updateReplay, err := facade.UpdateEventHappening(ctx, user, space, event.ID, request)
+		if err != nil || updateReplay.Disposition != calendariusmodels.EventHappeningReused ||
+			updateReplay.Event.Version != updated.Event.Version || updateReplay.Event.ParticipantIDs != nil {
+			t.Fatalf("update replay = (%+v, %v), want reused with nil ParticipantIDs", updateReplay, err)
+		}
+		assertStored(t, facade, event.ID, updated.Event.Version, "buyer1", "mentor1")
+
+		// Participants are part of the payload a request ID is bound to.
+		for _, participants := range [][]string{nil, {"buyer2"}} {
+			if _, err = facade.CreateEventHappening(ctx, user, space, participantsCreateRequest("create-replayed", participants...)); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) {
+				t.Fatalf("create replay with participants %v: error = %v, want ErrRequestIDConflict", participants, err)
+			}
+		}
+		for _, participants := range []*[]string{nil, {}, {"buyer1"}} {
+			changed := request
+			changed.Participants = participants
+			if _, err = facade.UpdateEventHappening(ctx, user, space, event.ID, changed); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) {
+				t.Fatalf("update replay with participants %v: error = %v, want ErrRequestIDConflict", participants, err)
+			}
+		}
+	})
+
+	t.Run("UnchangedUpdateIsAVersionBarrier", func(t *testing.T) {
+		facade := newFacade(t)
+		event := create(t, facade, "create-barrier", "buyer1")
+		request := calendariusmodels.UpdateEventHappeningRequest{
+			RequestID: "barrier", ExpectedVersion: event.Version,
+			Date: ptr(event.Date), Time: ptr(event.Time), Participants: &[]string{"buyer1"},
+		}
+		barrier, err := facade.UpdateEventHappening(ctx, user, space, event.ID, request)
+		if err != nil || barrier.Disposition != calendariusmodels.EventHappeningUnchanged || barrier.Event.Version != event.Version+1 {
+			t.Fatalf("unchanged update = (%+v, %v), want unchanged at version %d", barrier, err, event.Version+1)
+		}
+		assertStored(t, facade, event.ID, event.Version+1, "buyer1")
+		// The replay still quotes the old version, and is neither refused nor applied.
+		replay, err := facade.UpdateEventHappening(ctx, user, space, event.ID, request)
+		if err != nil || replay.Disposition != calendariusmodels.EventHappeningReused || replay.Event.Version != event.Version+1 {
+			t.Fatalf("replay = (%+v, %v), want reused at version %d", replay, err, event.Version+1)
+		}
+		assertStored(t, facade, event.ID, event.Version+1, "buyer1")
+		if _, err = facade.UpdateEventHappening(ctx, user, space, event.ID, calendariusmodels.UpdateEventHappeningRequest{
+			RequestID: "delayed", ExpectedVersion: event.Version, Participants: &[]string{"buyer1", "mentor1"},
+		}); !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
+			t.Fatalf("delayed update error = %v, want ErrEventHappeningVersionConflict", err)
+		}
+		assertStored(t, facade, event.ID, event.Version+1, "buyer1")
+	})
+}
+
+func participantsCreateRequest(requestID string, participants ...string) calendariusmodels.CreateEventHappeningRequest {
+	return calendariusmodels.CreateEventHappeningRequest{
+		RequestID: requestID, Spec: scheduledSpecForConformance("Goal session", "2026-08-01", "12:30"), Participants: participants,
+	}
 }
 
 func conformancePrices() []*calendariusmodels.HappeningPrice {
