@@ -1,3 +1,15 @@
+## 0.1.9 (2026-12-17)
+
+### 🩹 Fixes
+
+- Publish the CommittedMe asynchronous action wire types: the six gated HTTP action names, the `confirming` / `confirmed` / `failed` envelope with its type guard, and the `async_action_status` and `personal_subscription_setup` requests and responses. ([2f35b8c](https://github.com/sneat-co/sneat-ext-contracts/commit/2f35b8c))
+
+  The setup response is generic, so a host binds its own subscription and card checkout DTOs. This additive release changes no existing export and enables no host route or client workflow.
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok
+
 ## 0.1.8 (2026-11-30)
 
 ### 🩹 Fixes
