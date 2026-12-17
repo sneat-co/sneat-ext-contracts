@@ -1,14 +1,10 @@
 {
   "schemaVersion": 1,
-  "reviewedSource": "ea145d4ebbf5c6a8cd92929856eac8b14c8b938d",
+  "reviewedSource": "283b5c37526862ae716eb2aa8d7a2dd95019e416",
   "plans": [
     {
-      "path": ".nx/version-plans/calendarius-slot-reservations.md",
-      "sha256": "4d9d39edcfb5c1c39d63d761fbf99bb090db029c3198e22d8c03266448ee682c"
-    },
-    {
-      "path": ".nx/version-plans/eventius-calendarius-0-30-peer.md",
-      "sha256": "5aa73a0c2d4bfbd76bc5df96c59dde0cf8111da6c2d1e52c12c7613c6dcfb201"
+      "path": ".nx/version-plans/calendarius-single-participants.md",
+      "sha256": "0ba9d53a45b2d5f919de4aaed8c7321f86cd19e082cf0ee5ba8b841e9fd205d0"
     }
   ],
   "releases": [
@@ -18,9 +14,9 @@
       "package": "@sneat/extension-calendarius-contract",
       "manifestPath": "libs/calendarius/package.json",
       "changelogPath": "libs/calendarius/CHANGELOG.md",
-      "version": "0.30.0",
-      "npmTag": "calendarius-contract-v0.30.0",
-      "siblingGoTag": "calendarius/v0.30.0"
+      "version": "0.31.0",
+      "npmTag": "calendarius-contract-v0.31.0",
+      "siblingGoTag": "calendarius/v0.31.0"
     },
     {
       "family": "eventius",
@@ -28,9 +24,9 @@
       "package": "@sneat/extension-eventius-contract",
       "manifestPath": "libs/eventius/package.json",
       "changelogPath": "libs/eventius/CHANGELOG.md",
-      "version": "0.0.10",
-      "npmTag": "eventius-contract-v0.0.10",
-      "siblingGoTag": "eventius/v0.0.10"
+      "version": "0.0.11",
+      "npmTag": "eventius-contract-v0.0.11",
+      "siblingGoTag": "eventius/v0.0.11"
     }
   ]
 }
