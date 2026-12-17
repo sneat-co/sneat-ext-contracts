@@ -27,6 +27,26 @@ type referenceRecurring struct {
 	cancelled   map[string]bool      // slotID/date
 	moved       map[string]time.Time // slotID/date
 	applied     map[string]bool      // slotID/date/requestID and participants/requestID
+	version     int64
+}
+
+// apply runs the part of a mutation every provider orders the same way: a
+// replayed key is a no-op, then the expected version is checked, then the
+// change, its request ID and one version increment are stored together.
+func (h *referenceRecurring) apply(key string, options calendariusmodels.RecurringMutationOptions, change func()) error {
+	if h.applied[key] {
+		return nil
+	}
+	if options.ExpectedVersion != nil && *options.ExpectedVersion != h.version {
+		return facade4calendarius.ErrEventHappeningVersionConflict
+	}
+	if h.version >= calendariusmodels.EventHappeningMaxSafeInteger {
+		return facade4calendarius.ErrEventHappeningVersionConflict
+	}
+	h.applied[key] = true
+	h.version++
+	change()
+	return nil
 }
 
 var _ facade4calendarius.RecurringScheduleFacade = (*referenceRecurringFacade)(nil)
@@ -123,15 +143,22 @@ func referenceSlotStart(request calendariusmodels.CreateRecurringHappeningReques
 
 func (f *referenceRecurringFacade) CancelOccurrence(_ context.Context, userID, spaceID, happeningID, slotID, localDate, _, requestID string) error {
 	h, _, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, requestID)
-	if err != nil || h.applied[slotID+"/"+localDate+"/"+requestID] {
+	if err != nil {
 		return err
 	}
-	h.applied[slotID+"/"+localDate+"/"+requestID] = true
-	h.cancelled[slotID+"/"+localDate] = true
-	return nil
+	return h.apply(slotID+"/"+localDate+"/"+requestID, calendariusmodels.RecurringMutationOptions{}, func() {
+		h.cancelled[slotID+"/"+localDate] = true
+	})
 }
 
-func (f *referenceRecurringFacade) RescheduleOccurrence(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, newStart time.Time, requestID string) error {
+func (f *referenceRecurringFacade) RescheduleOccurrence(ctx context.Context, userID, spaceID, happeningID, slotID, localDate string, newStart time.Time, requestID string) error {
+	return f.RescheduleOccurrenceWithOptions(ctx, userID, spaceID, happeningID, slotID, localDate, newStart, requestID, calendariusmodels.RecurringMutationOptions{})
+}
+
+func (f *referenceRecurringFacade) RescheduleOccurrenceWithOptions(_ context.Context, userID, spaceID, happeningID, slotID, localDate string, newStart time.Time, requestID string, options calendariusmodels.RecurringMutationOptions) error {
+	if err := options.Validate(); err != nil {
+		return err
+	}
 	h, original, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, requestID)
 	if err != nil {
 		return err
@@ -143,16 +170,20 @@ func (f *referenceRecurringFacade) RescheduleOccurrence(_ context.Context, userI
 	if err = calendariusmodels.ValidateOccurrenceStart(newStart, loc); err != nil {
 		return err
 	}
-	if h.applied[slotID+"/"+localDate+"/"+requestID] {
-		return nil
-	}
-	h.applied[slotID+"/"+localDate+"/"+requestID] = true
-	delete(h.cancelled, slotID+"/"+localDate)
-	h.moved[slotID+"/"+localDate] = newStart
-	return nil
+	return h.apply(slotID+"/"+localDate+"/"+requestID, options, func() {
+		delete(h.cancelled, slotID+"/"+localDate)
+		h.moved[slotID+"/"+localDate] = newStart
+	})
 }
 
-func (f *referenceRecurringFacade) SetParticipants(_ context.Context, userID, spaceID, happeningID string, participants []string, requestID string) error {
+func (f *referenceRecurringFacade) SetParticipants(ctx context.Context, userID, spaceID, happeningID string, participants []string, requestID string) error {
+	return f.SetParticipantsWithOptions(ctx, userID, spaceID, happeningID, participants, requestID, calendariusmodels.RecurringMutationOptions{})
+}
+
+func (f *referenceRecurringFacade) SetParticipantsWithOptions(_ context.Context, userID, spaceID, happeningID string, participants []string, requestID string, options calendariusmodels.RecurringMutationOptions) error {
+	if err := options.Validate(); err != nil {
+		return err
+	}
 	if err := f.authorize(userID, spaceID); err != nil {
 		return err
 	}
@@ -163,12 +194,12 @@ func (f *referenceRecurringFacade) SetParticipants(_ context.Context, userID, sp
 	if h == nil {
 		return facade4calendarius.ErrRecurringHappeningNotFound
 	}
-	if err := calendariusmodels.ValidateRecurringRequestID(requestID); err != nil || h.applied["participants/"+requestID] {
+	if err := calendariusmodels.ValidateRecurringRequestID(requestID); err != nil {
 		return err
 	}
-	h.applied["participants/"+requestID] = true
-	h.request.Participants = append([]string(nil), participants...)
-	return nil
+	return h.apply("participants/"+requestID, options, func() {
+		h.request.Participants = append([]string(nil), participants...)
+	})
 }
 
 func (f *referenceRecurringFacade) CancelHappening(_ context.Context, userID, spaceID, happeningID, _, requestID string) error {
@@ -194,7 +225,7 @@ func (f *referenceRecurringFacade) GetRecurring(_ context.Context, spaceID, happ
 	}
 	return calendariusmodels.RecurringHappening{
 		ID: happeningID, SpaceID: spaceID, Active: h.active,
-		Extensions: h.request.Extensions, Participants: h.request.Participants,
+		Extensions: h.request.Extensions, Participants: h.request.Participants, Version: h.version,
 	}, nil
 }
 
@@ -276,5 +307,25 @@ func TestRecurringScheduleErrorSentinelsAreDistinct(t *testing.T) {
 				t.Fatalf("sentinels %d and %d overlap", i, j)
 			}
 		}
+	}
+}
+
+func TestReferenceRecurringRejectsVersionOverflow(t *testing.T) {
+	h := &referenceRecurring{
+		applied: map[string]bool{},
+		version: calendariusmodels.EventHappeningMaxSafeInteger,
+	}
+	expected := h.version
+	err := h.apply("participants/overflow", calendariusmodels.RecurringMutationOptions{ExpectedVersion: &expected}, func() {
+		t.Fatal("change must not run at version ceiling")
+	})
+	if !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
+		t.Fatalf("apply at max safe version error = %v, want ErrEventHappeningVersionConflict", err)
+	}
+	if h.applied["participants/overflow"] {
+		t.Fatal("refused overflow mutation must not record request ID")
+	}
+	if h.version != calendariusmodels.EventHappeningMaxSafeInteger {
+		t.Fatalf("version = %d, want unchanged max safe integer", h.version)
 	}
 }
