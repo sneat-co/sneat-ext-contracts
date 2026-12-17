@@ -1,32 +1,22 @@
 {
   "schemaVersion": 1,
-  "reviewedSource": "283b5c37526862ae716eb2aa8d7a2dd95019e416",
+  "reviewedSource": "cd1d118767ad181093361cac3ce08de4597af734",
   "plans": [
     {
-      "path": ".nx/version-plans/calendarius-single-participants.md",
-      "sha256": "0ba9d53a45b2d5f919de4aaed8c7321f86cd19e082cf0ee5ba8b841e9fd205d0"
+      "path": ".nx/version-plans/commitius-async-actions.md",
+      "sha256": "9199212abc38b249c8e63fdb8ee343d2ac90e0aefa0684d0aef4f82700d0bb76"
     }
   ],
   "releases": [
     {
-      "family": "calendarius",
-      "project": "calendarius-contract",
-      "package": "@sneat/extension-calendarius-contract",
-      "manifestPath": "libs/calendarius/package.json",
-      "changelogPath": "libs/calendarius/CHANGELOG.md",
-      "version": "0.31.0",
-      "npmTag": "calendarius-contract-v0.31.0",
-      "siblingGoTag": "calendarius/v0.31.0"
-    },
-    {
-      "family": "eventius",
-      "project": "eventius-contract",
-      "package": "@sneat/extension-eventius-contract",
-      "manifestPath": "libs/eventius/package.json",
-      "changelogPath": "libs/eventius/CHANGELOG.md",
-      "version": "0.0.11",
-      "npmTag": "eventius-contract-v0.0.11",
-      "siblingGoTag": "eventius/v0.0.11"
+      "family": "commitius",
+      "project": "commitius-contract",
+      "package": "@sneat/extension-commitius-contract",
+      "manifestPath": "libs/commitius/package.json",
+      "changelogPath": "libs/commitius/CHANGELOG.md",
+      "version": "0.1.9",
+      "npmTag": "commitius-contract-v0.1.9",
+      "siblingGoTag": null
     }
   ]
 }
