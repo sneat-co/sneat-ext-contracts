@@ -66,6 +66,9 @@ type StoredHappeningObservation struct {
 	Prices              []*calendariusmodels.HappeningPrice
 	Linkage             []StoredHappeningLinkageObservation
 	RelatedIDs          []string
+	// ParticipantIDs is the participant list stored on the canonical row, the
+	// only place it may be stored.
+	ParticipantIDs []string
 }
 
 // StoredHappeningRecurrenceObservation exposes the canonical Calendarius slot
@@ -94,8 +97,10 @@ type EventHappeningReceiptObservation struct {
 	Operation         calendariusmodels.EventHappeningOperation
 	TargetHappeningID string
 	Fingerprint       string
-	OriginalMutation  calendariusmodels.EventHappeningMutation
-	AuditCount        int
+	// OriginalMutation is decoded from the stored receipt, not recomputed. Its
+	// Event.ParticipantIDs is always nil: receipts never store participants.
+	OriginalMutation calendariusmodels.EventHappeningMutation
+	AuditCount       int
 }
 
 type EventHappeningsProviderObservation struct {
@@ -167,7 +172,7 @@ func RunEventHappeningsProviderConformance(
 		if err != nil {
 			t.Fatalf("replay create: %v", err)
 		}
-		if replay.Disposition != calendariusmodels.EventHappeningReused || !reflect.DeepEqual(replay.Event, created.Event) {
+		if replay.Disposition != calendariusmodels.EventHappeningReused || !reflect.DeepEqual(replay.Event, created.WithoutParticipants().Event) {
 			t.Fatalf("replay = %+v, want original projection %+v with reused disposition", replay, created.Event)
 		}
 		if reflect.DeepEqual(replay.Event, updated.Event) {
@@ -199,6 +204,65 @@ func RunEventHappeningsProviderConformance(
 		crossTarget.ExpectedVersion = other.Event.Version
 		if _, err = facade.UpdateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), other.Event.ID, crossTarget); !errors.Is(err, facade4calendarius.ErrRequestIDConflict) {
 			t.Fatalf("cross-target reuse error = %v, want ErrRequestIDConflict", err)
+		}
+	})
+
+	t.Run("ParticipantsAreStoredOnlyOnTheCanonicalRow", func(t *testing.T) {
+		h := newHarness(t)
+		facade := h.Facade()
+		ctx := context.Background()
+		user, space := h.PrimaryUserID(), h.PrimarySpaceID()
+		createRequest := calendariusmodels.CreateEventHappeningRequest{
+			RequestID: "provider-participants-create", Participants: []string{"buyer1"},
+			Spec: scheduledSpecForConformance("Goal session", "2026-08-01", "12:30"),
+		}
+		created, err := facade.CreateEventHappening(ctx, user, space, createRequest)
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		updateRequest := calendariusmodels.UpdateEventHappeningRequest{
+			RequestID: "provider-participants-update", ExpectedVersion: created.Event.Version,
+			Participants: &[]string{"buyer1", "mentor1"},
+		}
+		updated, err := facade.UpdateEventHappening(ctx, user, space, created.Event.ID, updateRequest)
+		if err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		// The same participants again: only the stored version moves.
+		barrierRequest := updateRequest
+		barrierRequest.RequestID, barrierRequest.ExpectedVersion = "provider-participants-barrier", updated.Event.Version
+		barrier, err := facade.UpdateEventHappening(ctx, user, space, created.Event.ID, barrierRequest)
+		if err != nil || barrier.Disposition != calendariusmodels.EventHappeningUnchanged {
+			t.Fatalf("barrier update = (%+v, %v), want unchanged", barrier, err)
+		}
+		observation := h.Observe(t, space)
+		row := findStoredHappeningObservation(t, observation, created.Event.ID)
+		if !slices.Equal(row.ParticipantIDs, []string{"buyer1", "mentor1"}) || row.Version != created.Event.Version+2 {
+			t.Fatalf("stored row = %+v, want both participants at version %d", row, created.Event.Version+2)
+		}
+		if len(observation.Receipts) != 3 {
+			t.Fatalf("receipts = %+v, want 3", observation.Receipts)
+		}
+		// assertOneReceipt requires receipts without participants.
+		createFingerprint, _ := createRequest.Fingerprint()
+		assertOneReceipt(t, observation, calendariusmodels.EventHappeningRequestScope{
+			PrincipalID: user, SpaceID: space, RequestID: createRequest.RequestID,
+		}, calendariusmodels.EventHappeningOperationCreate, created.Event.ID, createFingerprint, created)
+		for _, update := range []struct {
+			request  calendariusmodels.UpdateEventHappeningRequest
+			mutation calendariusmodels.EventHappeningMutation
+		}{{updateRequest, updated}, {barrierRequest, barrier}} {
+			fingerprint, _ := update.request.Fingerprint(created.Event.ID)
+			assertOneReceipt(t, observation, calendariusmodels.EventHappeningRequestScope{
+				PrincipalID: user, SpaceID: space, RequestID: update.request.RequestID,
+			}, calendariusmodels.EventHappeningOperationUpdate, created.Event.ID, fingerprint, update.mutation)
+			if replay, replayErr := facade.UpdateEventHappening(ctx, user, space, created.Event.ID, update.request); replayErr != nil ||
+				replay.Disposition != calendariusmodels.EventHappeningReused {
+				t.Fatalf("replay of %s = (%+v, %v), want reused", update.request.RequestID, replay, replayErr)
+			}
+		}
+		if after := h.Observe(t, space); !reflect.DeepEqual(after, observation) {
+			t.Fatalf("replays changed provider state: before=%+v after=%+v", observation, after)
 		}
 	})
 
@@ -1067,7 +1131,7 @@ func assertOneReceipt(
 			t.Fatalf("persisted receipt has invalid durable scope: %+v: %v", receipt, err)
 		}
 		if receipt.Operation != operation || receipt.TargetHappeningID != targetID || receipt.Fingerprint != fingerprint ||
-			receipt.AuditCount != 1 || !reflect.DeepEqual(receipt.OriginalMutation, original) {
+			receipt.AuditCount != 1 || !reflect.DeepEqual(receipt.OriginalMutation, original.WithoutParticipants()) {
 			t.Fatalf("receipt = %+v, want operation=%q target=%q one audit and original=%+v", receipt, operation, targetID, original)
 		}
 	}

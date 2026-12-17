@@ -17,8 +17,11 @@ var (
 	ErrEventHappeningClosed = errors.New("event happening is closed")
 
 	// ErrEventHappeningVersionConflict is returned when an update is based on a
-	// stale EventHappening.Version. The caller must re-read before retrying with
-	// a new request ID.
+	// stale EventHappening.Version, or a recurring mutation on a stale
+	// RecurringHappening.Version (RecurringMutationOptions.ExpectedVersion),
+	// and when a Version that must be incremented already is
+	// calendariusmodels.EventHappeningMaxSafeInteger. Nothing is written. The
+	// caller must re-read before retrying with a new request ID.
 	ErrEventHappeningVersionConflict = errors.New("event happening version conflict")
 
 	// ErrInvalidEventHappening is returned for a contract-validation failure.
@@ -67,7 +70,9 @@ var (
 // projection, and one audit fact. Receipt creation and the Happening mutation
 // are one transaction. An identical replay returns the originally recorded
 // Event projection with disposition=reused even if the Event has since changed;
-// it creates no Happening, receipt, or audit duplicate. Reusing that scope with
+// it creates no Happening, receipt, or audit duplicate, and moves no Version.
+// The one field a replay leaves out is EventHappening.ParticipantIDs: it is nil,
+// meaning "not stated". Reusing that scope with
 // another payload, target, or operation returns ErrRequestIDConflict. The same
 // RequestID under another principal or Space is independent.
 //
@@ -76,6 +81,11 @@ var (
 // a parallel Event price authority: callers select distinct prices by their
 // stable HappeningPrice item IDs and use the existing generic Happening pricing
 // command surface for later price edits.
+//
+// Participants are stored only in the canonical Happening's participant list,
+// the one RecurringScheduleFacade.SetParticipants writes for recurring
+// Happenings. They are never copied into receipts or audit facts, so the stored
+// shape of those records does not depend on them.
 //
 // A recurring yearly `kind=event` Happening is an annual Series/Cup root;
 // single nodes are its editions, Tournaments and games. Recurrence remains
@@ -106,7 +116,19 @@ type EventHappeningsFacade interface {
 	// caller did not provide. ExpectedVersion is checked and the complete
 	// resulting EventHappening, including type-specific recurrence and scheduling
 	// invariants, is validated in the same transaction before the patch and
-	// durable idempotency receipt commit.
+	// durable idempotency receipt commit. Timing and participants are written
+	// together in that transaction.
+	//
+	// Version barrier: every applied update increments and persists
+	// EventHappening.Version exactly once, from ExpectedVersion to
+	// ExpectedVersion+1, even when it changes nothing else, and returns the new
+	// Version. So once any update based on a Version is applied, a delayed one
+	// based on the same Version gets ErrEventHappeningVersionConflict. The
+	// disposition tells whether the plan or the participants changed
+	// (changed; a participants-only change counts) or only Version moved
+	// (unchanged). The receipt is checked before ExpectedVersion: a replayed
+	// RequestID returns its receipt as reused and neither writes nor
+	// increments.
 	UpdateEventHappening(
 		ctx context.Context,
 		userID, spaceID, happeningID string,

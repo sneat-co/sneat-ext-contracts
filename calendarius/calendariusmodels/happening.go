@@ -318,6 +318,24 @@ type EventHappening struct {
 	Status          EventHappeningStatus
 	CreatedBy       string
 	CreatedAt       time.Time
+
+	// ParticipantIDs are the opaque participant IDs (contact or user IDs) of
+	// the Happening, in stored order, projected from the one place they are
+	// stored: the canonical Happening record. Recurring Happenings share that
+	// field (RecurringHappening.Participants). They are not part of Spec().
+	//
+	// GetEventHappening, ListEventHappenings and a first-time mutation
+	// (created, changed, unchanged) state the list; there nil means "no
+	// participants". A replayed mutation (EventHappeningReused) returns nil,
+	// which means "not stated" and never "no participants": a caller that
+	// needs them calls GetEventHappening.
+	//
+	// firestore:"-" is part of the contract. Calendarius persists the whole
+	// mutation result in its request receipt, and participants must not be
+	// copied there, not even as an empty field. The tag guards Firestore only:
+	// a provider that persists receipts through another encoding must store
+	// them without this field (EventHappeningMutation.WithoutParticipants).
+	ParticipantIDs []string `firestore:"-" json:"participantIDs,omitempty"`
 }
 
 // Spec returns the event-facing mutable plan carried by the projection.
@@ -376,6 +394,9 @@ func (v EventHappening) Validate() error {
 	if err := v.Hierarchy.Validate(v.ID); err != nil {
 		return fmt.Errorf("hierarchy: %w", err)
 	}
+	if err := validateParticipantIDs(v.ParticipantIDs); err != nil {
+		return err
+	}
 	return v.Spec().Validate()
 }
 
@@ -431,9 +452,20 @@ func (v EventHappeningMutationDisposition) IsValid() bool {
 }
 
 // EventHappeningMutation is the result of an idempotent create or update.
+//
+// EventHappeningUnchanged means that neither the plan nor the participants
+// changed. An update still moved Event.Version (see
+// EventHappeningsFacade.UpdateEventHappening).
 type EventHappeningMutation struct {
 	Event       EventHappening
 	Disposition EventHappeningMutationDisposition
+}
+
+// WithoutParticipants returns the mutation as a request receipt keeps it and
+// a replay returns it: with Event.ParticipantIDs nil ("not stated").
+func (v EventHappeningMutation) WithoutParticipants() EventHappeningMutation {
+	v.Event.ParticipantIDs = nil
+	return v
 }
 
 func (v EventHappeningMutation) Validate() error {
@@ -496,6 +528,10 @@ type CreateEventHappeningRequest struct {
 	ParentHappeningID     string
 	ExpectedParentVersion int64
 	Spec                  EventHappeningSpec
+	// Participants are the initial opaque participant IDs (contact or user
+	// IDs), under the limits of ValidateRecurringParticipants. Order is kept.
+	// Nil and empty both mean none.
+	Participants []string
 }
 
 func (v CreateEventHappeningRequest) Validate() error {
@@ -535,6 +571,9 @@ func (v CreateEventHappeningRequest) Validate() error {
 			return fmt.Errorf("expectedParentVersion must be between 1 and %d with parentHappeningID", EventHappeningMaxSafeInteger)
 		}
 	}
+	if err := validateParticipantIDs(v.Participants); err != nil {
+		return err
+	}
 	return v.ValidateProjection()
 }
 
@@ -547,6 +586,8 @@ func (v CreateEventHappeningRequest) EffectiveType() EventHappeningType {
 
 // Fingerprint returns the normative SHA-256 fingerprint of the operation and
 // canonical full payload. Providers persist it with the request receipt.
+// Participants enter it only when there are any, so a request without them
+// keeps the fingerprint of receipts stored before the field existed.
 func (v CreateEventHappeningRequest) Fingerprint() (string, error) {
 	if err := validateEventHappeningRequestID(v.RequestID); err != nil {
 		return "", err
@@ -563,11 +604,15 @@ func (v CreateEventHappeningRequest) Fingerprint() (string, error) {
 	w.writeInt64(v.ExpectedParentVersion)
 	w.writeSpec(v.Spec)
 	w.writePrices(v.Prices)
+	if len(v.Participants) > 0 {
+		w.writeParticipants(v.Participants)
+	}
 	return w.sum(), nil
 }
 
 // UpdateEventHappeningRequest is a transactional patch. Nil means leave the
-// field unchanged; a non-nil empty string clears an optional planning field.
+// field unchanged; a non-nil empty string clears an optional planning field,
+// and a non-nil pointer to a nil or empty list clears the participants.
 type UpdateEventHappeningRequest struct {
 	RequestID       string
 	ExpectedVersion int64
@@ -582,6 +627,10 @@ type UpdateEventHappeningRequest struct {
 	Location        *string
 	Description     *string
 	DurationMinutes *int
+	// Participants, when not nil, replaces the whole participant ID list,
+	// under the limits of ValidateRecurringParticipants. Order is kept and
+	// significant: the same IDs in another order are a change.
+	Participants *[]string
 }
 
 // Validate checks a patch in isolation. Providers merge it with the current
@@ -647,11 +696,18 @@ func (v UpdateEventHappeningRequest) Validate() error {
 	if v.DurationMinutes != nil && (*v.DurationMinutes < 0 || *v.DurationMinutes > EventHappeningDurationMaxMinutes) {
 		return fmt.Errorf("durationMinutes must be between 0 and %d", EventHappeningDurationMaxMinutes)
 	}
+	if v.Participants != nil {
+		if err := validateParticipantIDs(*v.Participants); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 // Fingerprint returns the normative SHA-256 fingerprint of operation, target,
 // expected version, and every patch field including nil-vs-clear distinctions.
+// Participants enter it only when not nil, so a patch that leaves them alone
+// keeps the fingerprint of receipts stored before the field existed.
 func (v UpdateEventHappeningRequest) Fingerprint(happeningID string) (string, error) {
 	if err := ValidateEventHappeningID(happeningID); err != nil {
 		return "", err
@@ -674,6 +730,9 @@ func (v UpdateEventHappeningRequest) Fingerprint(happeningID string) (string, er
 	w.writeOptionalString(v.Location)
 	w.writeOptionalString(v.Description)
 	w.writeOptionalInt(v.DurationMinutes)
+	if v.Participants != nil {
+		w.writeParticipants(*v.Participants)
+	}
 	return w.sum(), nil
 }
 
@@ -719,6 +778,17 @@ func (w *eventHappeningFingerprintWriter) writePrices(prices []*HappeningPrice) 
 		w.writeString(string(price.Amount.Currency))
 		w.writeInt64(int64(price.Amount.Value))
 		w.writeInt64(int64(price.ExpenseQuantity))
+	}
+}
+
+// writeParticipants appends the optional trailing participants section. Callers
+// omit it entirely when participants are not set: a marker for "absent" would
+// change the fingerprint of every receipt stored before the section existed.
+func (w *eventHappeningFingerprintWriter) writeParticipants(participantIDs []string) {
+	w.writeString("participants")
+	w.writeInt64(int64(len(participantIDs)))
+	for _, id := range participantIDs {
+		w.writeString(id)
 	}
 }
 

@@ -18,6 +18,13 @@ type RecurringHappening struct {
 	// Participants are the opaque participant IDs set through the
 	// recurring-schedule contract (empty for Happenings that never used it).
 	Participants []string
+	// Version is the read-only revision of the Happening record, for
+	// RecurringMutationOptions.ExpectedVersion. Every applied occurrence or
+	// participant mutation adds exactly 1 (see RecurringScheduleFacade). It is
+	// 0 for a Happening stored without a version until its first such
+	// mutation. Other writes to the Happening may move it too, so compare it
+	// for equality only.
+	Version int64
 }
 
 // Occurrence is one expanded recurring slot in an absolute time range.

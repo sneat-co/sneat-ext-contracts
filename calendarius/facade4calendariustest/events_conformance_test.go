@@ -3,7 +3,6 @@ package facade4calendariustest
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -145,6 +144,7 @@ func (f *referenceEventFacade) CreateEventHappening(
 	id := strconv.Itoa(f.next)
 	event := eventFromSpec(id, userID, request.Spec, request.EffectiveType(), time.Unix(int64(f.next), 0).UTC())
 	event.Prices = cloneHappeningPrices(request.Prices)
+	event.ParticipantIDs = cloneParticipantIDs(request.Participants)
 	if f.events[spaceID] == nil {
 		f.events[spaceID] = make(map[string]calendariusmodels.EventHappening)
 	}
@@ -175,7 +175,7 @@ func (f *referenceEventFacade) CreateEventHappening(
 	}
 	mutation := calendariusmodels.EventHappeningMutation{Event: projected, Disposition: calendariusmodels.EventHappeningCreated}
 	f.ops[scope] = referenceOperation{
-		operation: calendariusmodels.EventHappeningOperationCreate, fingerprint: fingerprint, mutation: mutation, auditCount: 1,
+		operation: calendariusmodels.EventHappeningOperationCreate, fingerprint: fingerprint, mutation: mutation.WithoutParticipants(), auditCount: 1,
 	}
 	return mutation, nil
 }
@@ -240,7 +240,7 @@ func (f *referenceEventFacade) UpdateEventHappening(
 	if event.Status != calendariusmodels.EventHappeningStatusActive {
 		return calendariusmodels.EventHappeningMutation{}, facade4calendarius.ErrEventHappeningClosed
 	}
-	if request.ExpectedVersion != event.Version {
+	if request.ExpectedVersion != event.Version || event.Version >= calendariusmodels.EventHappeningMaxSafeInteger {
 		return calendariusmodels.EventHappeningMutation{}, facade4calendarius.ErrEventHappeningVersionConflict
 	}
 	before := event
@@ -249,17 +249,18 @@ func (f *referenceEventFacade) UpdateEventHappening(
 		return calendariusmodels.EventHappeningMutation{}, fmt.Errorf("%w: %v", facade4calendarius.ErrInvalidEventHappening, err)
 	}
 	disposition := calendariusmodels.EventHappeningUnchanged
-	if !reflect.DeepEqual(event, before) {
-		event.Version++
+	if event.Spec() != before.Spec() || !slices.Equal(event.ParticipantIDs, before.ParticipantIDs) {
 		disposition = calendariusmodels.EventHappeningChanged
 	}
+	event.Version++ // the version barrier: an unchanged update moves it too
 	stored = event
+	stored.ParticipantIDs = cloneParticipantIDs(event.ParticipantIDs)
 	stored.Hierarchy = calendariusmodels.EventHappeningHierarchy{}
 	stored.Recurrence = nil
 	f.events[spaceID][happeningID] = stored
 	mutation := calendariusmodels.EventHappeningMutation{Event: event, Disposition: disposition}
 	f.ops[scope] = referenceOperation{
-		operation: calendariusmodels.EventHappeningOperationUpdate, fingerprint: fingerprint, mutation: mutation, auditCount: 1,
+		operation: calendariusmodels.EventHappeningOperationUpdate, fingerprint: fingerprint, mutation: mutation.WithoutParticipants(), auditCount: 1,
 	}
 	return mutation, nil
 }
@@ -298,7 +299,13 @@ func applyEventPatch(event *calendariusmodels.EventHappening, request calendariu
 	if request.DurationMinutes != nil {
 		event.DurationMinutes = *request.DurationMinutes
 	}
+	if request.Participants != nil {
+		event.ParticipantIDs = cloneParticipantIDs(*request.Participants)
+	}
 }
+
+// cloneParticipantIDs copies ids; no participants is always nil.
+func cloneParticipantIDs(ids []string) []string { return append([]string(nil), ids...) }
 
 func (f *referenceEventFacade) ListEventHappenings(
 	_ context.Context,
@@ -369,6 +376,7 @@ func (f *referenceEventFacade) projectEventLocked(
 	spaceID, happeningID string,
 	event calendariusmodels.EventHappening,
 ) (calendariusmodels.EventHappening, error) {
+	event.ParticipantIDs = cloneParticipantIDs(event.ParticipantIDs)
 	event.Recurrence = nil
 	if recurrence, ok := f.recurrences[spaceID][happeningID]; ok {
 		value := recurrence

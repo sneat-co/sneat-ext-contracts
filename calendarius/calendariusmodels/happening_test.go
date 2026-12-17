@@ -1,6 +1,7 @@
 package calendariusmodels
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -329,5 +330,91 @@ func TestEventHappeningScopesValidateUTF8ByteBounds(t *testing.T) {
 		if err := scope.Validate(); err == nil {
 			t.Fatalf("invalid scope accepted: %+v", scope)
 		}
+	}
+}
+
+// The literal fingerprints were computed before participants existed: receipts
+// stored then must keep replaying.
+func TestEventHappeningFingerprintsWithoutParticipantsAreStable(t *testing.T) {
+	create := CreateEventHappeningRequest{
+		RequestID: "golden-create", Spec: scheduledEventSpec(), WithHappeningPrices: validHappeningPrices(),
+	}
+	const wantCreate = "e3f08605f3e87a657105e5613d058d85c2ee7db6e78fc707369757550440fb86"
+	for _, participants := range [][]string{nil, {}} {
+		create.Participants = participants
+		if got, err := create.Fingerprint(); err != nil || got != wantCreate {
+			t.Errorf("create with participants %#v: fingerprint = (%s, %v), want %s", participants, got, err, wantCreate)
+		}
+	}
+	title, minutes := "Renamed", 90
+	update := UpdateEventHappeningRequest{RequestID: "golden-update", ExpectedVersion: 3, Title: &title, DurationMinutes: &minutes}
+	const wantUpdate = "64a07d4e9a53869efdf0e0995a5f4b505df20acdb7190e710c2d4d163b0985fa"
+	if got, err := update.Fingerprint("event1"); err != nil || got != wantUpdate {
+		t.Errorf("update: fingerprint = (%s, %v), want %s", got, err, wantUpdate)
+	}
+}
+
+func TestEventHappeningFingerprintsDistinguishParticipants(t *testing.T) {
+	lists := [][]string{{}, {"a"}, {"a", "b"}, {"b", "a"}, {"ab"}}
+	seenCreate, seenUpdate := map[string][]string{}, map[string][]string{}
+	update := UpdateEventHappeningRequest{RequestID: "update1", ExpectedVersion: 1}
+	unset, _ := update.Fingerprint("event1")
+	seenUpdate[unset] = []string{"(unset)"}
+	for _, participants := range lists {
+		create := CreateEventHappeningRequest{RequestID: "create1", Spec: scheduledEventSpec(), Participants: participants}
+		createFingerprint, _ := create.Fingerprint()
+		if other, found := seenCreate[createFingerprint]; found {
+			t.Errorf("create participants %v and %v share a fingerprint", other, participants)
+		}
+		seenCreate[createFingerprint] = participants
+		update.Participants = &participants
+		updateFingerprint, _ := update.Fingerprint("event1")
+		if other, found := seenUpdate[updateFingerprint]; found {
+			t.Errorf("update participants %v and %v share a fingerprint", other, participants)
+		}
+		seenUpdate[updateFingerprint] = participants
+	}
+}
+
+func TestEventHappeningParticipantsValidate(t *testing.T) {
+	event := EventHappening{
+		ID: "event1", Type: EventHappeningTypeSingle, Kind: EventHappeningKindEvent, Version: 1, Title: "Session",
+		Status: EventHappeningStatusActive, CreatedBy: "user1", CreatedAt: time.Unix(1, 0).UTC(),
+	}
+	check := func(participants []string) [3]error {
+		event.ParticipantIDs = participants
+		return [3]error{
+			event.Validate(),
+			CreateEventHappeningRequest{RequestID: "r", Spec: EventHappeningSpec{Title: "Session"}, Participants: participants}.Validate(),
+			UpdateEventHappeningRequest{RequestID: "r", ExpectedVersion: 1, Participants: &participants}.Validate(),
+		}
+	}
+	for _, participants := range [][]string{nil, {}, {"buyer1", "mentor1"}} {
+		if errs := check(participants); errs != [3]error{} {
+			t.Errorf("participants %v: errors = %v, want none", participants, errs)
+		}
+	}
+	for _, participants := range [][]string{
+		{""}, {" "}, {"a", "a"}, {strings.Repeat("x", RecurringParticipantIDMaxBytes+1)}, make([]string, RecurringParticipantsMax+1),
+	} {
+		recurringErr := ValidateRecurringParticipants(participants)
+		if !errors.Is(recurringErr, ErrInvalidRecurringRequest) {
+			t.Errorf("ValidateRecurringParticipants(%d items) = %v, want ErrInvalidRecurringRequest", len(participants), recurringErr)
+		}
+		for i, err := range check(participants) {
+			if err == nil || errors.Is(err, ErrInvalidRecurringRequest) || !strings.HasSuffix(recurringErr.Error(), err.Error()) {
+				t.Errorf("validator %d: error = %v, want the same rule as %v without its sentinel", i, err, recurringErr)
+			}
+		}
+	}
+}
+
+func TestEventHappeningMutationWithoutParticipants(t *testing.T) {
+	mutation := EventHappeningMutation{Event: EventHappening{ID: "event1", ParticipantIDs: []string{"a"}}, Disposition: EventHappeningCreated}
+	if stripped := mutation.WithoutParticipants(); stripped.Event.ParticipantIDs != nil || stripped.Event.ID != "event1" || stripped.Disposition != EventHappeningCreated {
+		t.Fatalf("WithoutParticipants() = %+v", stripped)
+	}
+	if len(mutation.Event.ParticipantIDs) != 1 {
+		t.Fatal("WithoutParticipants() changed its receiver")
 	}
 }
