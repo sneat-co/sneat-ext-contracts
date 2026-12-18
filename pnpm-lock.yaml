@@ -239,20 +239,20 @@ importers:
         specifier: 24.1.1
         version: 24.1.1(@swc-node/register@1.12.1(@swc/core@1.16.30(@swc/helpers@0.5.24))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.16.30(@swc/helpers@0.5.24))(typescript@6.0.3)
       '@sneat/core':
-        specifier: 0.27.63
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        specifier: 0.27.64
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
-        specifier: 0.27.63
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        specifier: 0.27.64
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
-        specifier: 0.27.63
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        specifier: 0.27.64
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/extension-media-contract':
         specifier: workspace:*
         version: link:libs/media
       '@sneat/space-models':
-        specifier: 0.27.63
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        specifier: 0.27.64
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@swc-node/register':
         specifier: 1.12.1
         version: 1.12.1(@swc/core@1.16.30(@swc/helpers@0.5.24))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3)
@@ -324,16 +324,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/extension-media-contract':
         specifier: ^0.1.1
         version: 0.1.1
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -345,7 +345,7 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -357,16 +357,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -393,16 +393,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -415,7 +415,7 @@ importers:
     devDependencies:
       '@sneat/extension-template-contract':
         specifier: 0.1.0
-        version: 0.1.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8))(@sneat/data@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)(vitest@5.1.2)
+        version: 0.1.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8))(@sneat/data@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)(vitest@5.1.2)
 
   libs/communitycentrum:
     dependencies:
@@ -433,16 +433,16 @@ importers:
         version: 0.27.6(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/extension-media-contract':
         specifier: ^0.1.1
         version: 0.1.1
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -460,7 +460,7 @@ importers:
     dependencies:
       '@sneat/extension-assetus-contract':
         specifier: ^0.2.2
-        version: 0.2.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
+        version: 0.2.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       vitest:
         specifier: ^4.0.9 || ^5.0.0
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.2)(yaml@2.9.0))
@@ -472,7 +472,7 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/extension-calendarius-contract':
         specifier: ^0.28.0 || ^0.29.0 || ^0.30.0 || ^0.31.0
         version: 0.28.0(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
@@ -487,16 +487,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -511,16 +511,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -532,16 +532,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -562,19 +562,19 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/extension-media-contract':
         specifier: ^0.1.1
         version: 0.1.1
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -586,16 +586,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -615,16 +615,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -639,16 +639,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -663,16 +663,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -684,16 +684,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -705,13 +705,13 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -726,16 +726,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -749,16 +749,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -770,16 +770,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -803,10 +803,10 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -821,16 +821,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -842,16 +842,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -866,13 +866,13 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-services':
         specifier: ^0.27.6
-        version: 0.27.6(7edb0b016234175157abe620d90937db)
+        version: 0.27.6(d30a2702aee6c7e765300041b7bab43d)
       firebase:
         specifier: ^12.0.0 || ^13.0.0
         version: 13.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/router@22.1.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/animations@22.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(supports-color@8.1.1)
@@ -893,16 +893,16 @@ importers:
         version: 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/core':
         specifier: ^0.27.6
-        version: 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
+        version: 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
       '@sneat/data':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/dto':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@sneat/space-models':
         specifier: ^0.27.6
-        version: 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+        version: 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs:
         specifier: ^7.0.0
         version: 7.8.2
@@ -4394,8 +4394,8 @@ packages:
     peerDependencies:
       '@angular/core': '>=22.0.0 <23.0.0'
 
-  '@sneat/core@0.27.63':
-    resolution: {integrity: sha512-MI1wRoWwOCXcpE33zBH8zAeKl/q1hGlw8Ou998Bq5W86kHo62lETzHIY55Rs3GbHd+mTYMMKZoNBz7BZFXF8cQ==}
+  '@sneat/core@0.27.64':
+    resolution: {integrity: sha512-PrejytwCIA3J85vEt31dJ6Pqh0ezjAN5wWRssJQn8TvQsLI8k4bswnoUeiCQ1mry4gFo8Mlfz/chaQ0K69qpJQ==}
     peerDependencies:
       '@angular/animations': '>=22.0.0 <23.0.0'
       '@angular/common': '>=22.0.0 <23.0.0'
@@ -4409,14 +4409,14 @@ packages:
       firebase:
         optional: true
 
-  '@sneat/data@0.27.63':
-    resolution: {integrity: sha512-pUHSBKlTGpsV2gkKtua25Crhya2P0fakDNt/nRHfc8X113xjyK1/it/EsUszCiykmkbSPjFQFke0wmH+7kFqvQ==}
+  '@sneat/data@0.27.64':
+    resolution: {integrity: sha512-Cf+fXgS1b9Ihls14hNG7rLsGmDaFTLuqtmNxQnlUaMd94VtDxV9hgGfCuowi9jEgb0YZ0T1lVj6N6F51EpESTg==}
     peerDependencies:
       '@angular/common': '>=22.0.0 <23.0.0'
       '@angular/core': '>=22.0.0 <23.0.0'
 
-  '@sneat/dto@0.27.63':
-    resolution: {integrity: sha512-fAbg/GaiPxfOpstrPMf1tGD653pz6WwU62xZWWRbTuabC9fCAeaUOdhcIuCKnyY00IJ394XoD2lWXIB1FK+f+w==}
+  '@sneat/dto@0.27.64':
+    resolution: {integrity: sha512-aSZamJtIZBUv24zmQ2G/qcUfDT9Wlsh+jjcKtHrbLlNC+wwRDkg4XXicQbOP5U6ggiNFio7Q1OeZLtLefI8u+w==}
     peerDependencies:
       '@angular/common': '>=22.0.0 <23.0.0'
       '@angular/core': '>=22.0.0 <23.0.0'
@@ -4461,8 +4461,8 @@ packages:
       rxjs: ^7.0.0
       vitest: ^4.0.9
 
-  '@sneat/space-models@0.27.63':
-    resolution: {integrity: sha512-3gpD5Fw2cGaSFNUjkI3jfDmAeyh4w4dxEvlW+kNQ9XlYYL2IurO+ouMwPQlQGv31ph+VK/6s6XzOzI/wxth6wA==}
+  '@sneat/space-models@0.27.64':
+    resolution: {integrity: sha512-4faG9C5oep/fVwKRdjGxK4rXfEEo8A1abhM+hiw8ckyPjyTWd4xdyrW2mOojLMGJMvK45my1PJ1hYfyr1fUUDg==}
     peerDependencies:
       '@angular/common': '>=22.0.0 <23.0.0'
       '@angular/core': '>=22.0.0 <23.0.0'
@@ -11535,7 +11535,7 @@ snapshots:
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8)':
+  '@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8)':
     dependencies:
       '@angular/animations': 22.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       '@angular/common': 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
@@ -11548,24 +11548,24 @@ snapshots:
     optionalDependencies:
       firebase: 13.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/router@22.1.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/animations@22.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(supports-color@8.1.1)
 
-  '@sneat/data@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
+  '@sneat/data@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
     dependencies:
       '@angular/common': 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
+  '@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
     dependencies:
       '@angular/common': 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@sneat/extension-assetus-contract@0.2.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)':
+  '@sneat/extension-assetus-contract@0.2.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)':
     dependencies:
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
-      '@sneat/core': 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
-      '@sneat/dto': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
-      '@sneat/space-models': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/core': 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
+      '@sneat/dto': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/space-models': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs: 7.8.2
       tslib: 2.9.1
 
@@ -11576,13 +11576,13 @@ snapshots:
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@sneat/extension-contactus-contract@0.12.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/auth-models@0.22.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)':
+  '@sneat/extension-contactus-contract@0.12.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/auth-models@0.22.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)':
     dependencies:
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       '@sneat/auth-models': 0.22.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
-      '@sneat/core': 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
-      '@sneat/dto': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
-      '@sneat/space-models': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/core': 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
+      '@sneat/dto': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/space-models': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs: 7.8.2
       tslib: 2.9.1
 
@@ -11590,28 +11590,28 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  '@sneat/extension-template-contract@0.1.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8))(@sneat/data@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)(vitest@5.1.2)':
+  '@sneat/extension-template-contract@0.1.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8))(@sneat/data@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)(vitest@5.1.2)':
     dependencies:
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
-      '@sneat/core': 0.27.63(b5ce03989fb4864a14905d84156d0fa8)
-      '@sneat/data': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
-      '@sneat/dto': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
-      '@sneat/space-models': 0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/core': 0.27.64(b5ce03989fb4864a14905d84156d0fa8)
+      '@sneat/data': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/dto': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
+      '@sneat/space-models': 0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
       rxjs: 7.8.2
       tslib: 2.9.1
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4)(jsdom@31.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1(supports-color@8.1.1))(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.2)(yaml@2.9.0))
 
-  '@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
+  '@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
     dependencies:
       '@angular/common': 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@sneat/space-services@0.27.6(7edb0b016234175157abe620d90937db)':
+  '@sneat/space-services@0.27.6(d30a2702aee6c7e765300041b7bab43d)':
     dependencies:
       '@angular/common': 22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)
-      '@sneat/extension-contactus-contract': 0.12.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/auth-models@0.22.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/core@0.27.63(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.63(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
+      '@sneat/extension-contactus-contract': 0.12.2(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@sneat/auth-models@0.22.1(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/core@0.27.64(b5ce03989fb4864a14905d84156d0fa8))(@sneat/dto@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@sneat/space-models@0.27.64(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2)
       firebase: 13.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/router@22.1.3(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(@angular/platform-browser@22.3.3(@angular/animations@22.3.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(@angular/common@22.3.3(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2)))(rxjs@7.8.2))(supports-color@8.1.1)
       tslib: 2.8.1
     optionalDependencies:
