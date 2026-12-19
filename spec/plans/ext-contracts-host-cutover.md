@@ -1,5 +1,5 @@
 ---
-format: https://specscore.md/plan-specification
+format: https://specscore.org/plan-specification
 status: Approved
 ---
 # Plan: Ext-Contracts Host Cutover
@@ -644,4 +644,4 @@ same discipline applies: document, don't assume.
     requirement for Task 2, see the composition-threading finding above).
 
 ---
-*This document follows the https://specscore.md/plan-specification*
+*This document follows the https://specscore.org/plan-specification*
