@@ -8,10 +8,10 @@ require (
 	github.com/dal-go/dalgo v0.105.4
 	github.com/dal-go/record v0.1.6-0.20261201094123-a7001b3b931a
 	github.com/sneat-co/sneat-ext-contracts/media v0.1.2
-	github.com/sneat-co/sneat-go-core v0.91.6
-	github.com/strongo/slice v0.3.17
+	github.com/sneat-co/sneat-go-core v0.91.11
+	github.com/strongo/slice v0.3.18
 	github.com/strongo/strongoapp v0.31.77
-	github.com/strongo/validation v0.0.20
+	github.com/strongo/validation v0.0.21
 )
 
 require (
@@ -22,7 +22,7 @@ require (
 	github.com/mschoch/smat v0.2.0 // indirect
 	github.com/strongo/analytics v0.2.16 // indirect
 	github.com/strongo/decimal v0.1.2 // indirect
-	github.com/strongo/logus v0.4.10 // indirect
+	github.com/strongo/logus v0.4.11 // indirect
 	github.com/strongo/random v0.0.3 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
