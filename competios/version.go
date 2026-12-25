@@ -9,4 +9,4 @@ package competios
 // changes this family's contract, to the next version this module should
 // be tagged at; .github/workflows/publish.yml reads it and tags
 // competios/v<Version> the next time it has not already been tagged.
-const Version = "0.1.0"
+const Version = "0.1.1"
