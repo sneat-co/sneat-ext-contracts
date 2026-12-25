@@ -162,6 +162,11 @@ jobs:
         with:
           app-id: ${{ vars.SNEAT_RELEASER_APP_ID }}
           private-key: ${{ secrets.SNEAT_RELEASER_PRIVATE_KEY }}
+          # Asked for by name so that a missing grant fails here, before the
+          # release branch is pushed, and not when the pull request is opened
+          # (backstage lesson release-preparation-must-verify-pr-permission).
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Open the protected release pull request
         if: steps.plans.outputs.has == 'true'
