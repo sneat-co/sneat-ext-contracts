@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/crediterra/money"
@@ -40,8 +39,16 @@ func RunEventHappeningsFacadeConformance(
 	newFacade func(t *testing.T) facade4calendarius.EventHappeningsFacade,
 ) {
 	t.Helper()
+	runOn(t, newFacade, runEventHappeningsFacadeConformance)
+}
 
-	t.Run("TitleOnlyEventIsCanonicalAndUnscheduled", func(t *testing.T) {
+func runEventHappeningsFacadeConformance(
+	t conformanceT,
+	newFacade func(t conformanceT) facade4calendarius.EventHappeningsFacade,
+) {
+	t.Helper()
+
+	t.Run("TitleOnlyEventIsCanonicalAndUnscheduled", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(
 			context.Background(),
@@ -85,7 +92,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("CreateProjectsInitialHappeningOwnedPrices", func(t *testing.T) {
+	t.Run("CreateProjectsInitialHappeningOwnedPrices", func(t conformanceT) {
 		facade := newFacade(t)
 		prices := conformancePrices()
 		created, err := facade.CreateEventHappening(
@@ -113,7 +120,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("CreateAttachesImmutableParentThroughDerivedHierarchy", func(t *testing.T) {
+	t.Run("CreateAttachesImmutableParentThroughDerivedHierarchy", func(t conformanceT) {
 		facade := newFacade(t)
 		parent, err := facade.CreateEventHappening(
 			context.Background(), conformanceUserID, conformanceSpaceID,
@@ -168,7 +175,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("PartialPlanningDoesNotClaimScheduled", func(t *testing.T) {
+	t.Run("PartialPlanningDoesNotClaimScheduled", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(
 			context.Background(),
@@ -194,7 +201,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("UpdateConvergesOnScheduleWithoutChangingIdentity", func(t *testing.T) {
+	t.Run("UpdateConvergesOnScheduleWithoutChangingIdentity", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(
 			context.Background(),
@@ -239,7 +246,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("RecurringRootUpdateValidatesCompleteResultAtomically", func(t *testing.T) {
+	t.Run("RecurringRootUpdateValidatesCompleteResultAtomically", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(
 			context.Background(), conformanceUserID, conformanceSpaceID,
@@ -298,7 +305,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("ListIncludesPlannedAndScheduledEvents", func(t *testing.T) {
+	t.Run("ListIncludesPlannedAndScheduledEvents", func(t conformanceT) {
 		facade := newFacade(t)
 		planned, err := facade.CreateEventHappening(
 			context.Background(),
@@ -342,7 +349,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("CreateRetryIsReusedAndConflictingReuseFails", func(t *testing.T) {
+	t.Run("CreateRetryIsReusedAndConflictingReuseFails", func(t conformanceT) {
 		facade := newFacade(t)
 		request := calendariusmodels.CreateEventHappeningRequest{
 			RequestID: "stable-create",
@@ -372,7 +379,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("UpdatePatchIsIdempotentAndPreservesOmittedFields", func(t *testing.T) {
+	t.Run("UpdatePatchIsIdempotentAndPreservesOmittedFields", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(
 			context.Background(),
@@ -421,7 +428,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("GetNonExistentEventReturnsError", func(t *testing.T) {
+	t.Run("GetNonExistentEventReturnsError", func(t conformanceT) {
 		facade := newFacade(t)
 		_, err := facade.GetEventHappening(
 			context.Background(), conformanceUserID, conformanceSpaceID, "nonexistent-id",
@@ -431,7 +438,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("UpdateNonExistentEventReturnsError", func(t *testing.T) {
+	t.Run("UpdateNonExistentEventReturnsError", func(t conformanceT) {
 		facade := newFacade(t)
 		_, err := facade.UpdateEventHappening(
 			context.Background(), conformanceUserID, conformanceSpaceID, "nonexistent-id",
@@ -442,7 +449,7 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("UpdateWithAllOptionalFieldsAndUnchangedDisposition", func(t *testing.T) {
+	t.Run("UpdateWithAllOptionalFieldsAndUnchangedDisposition", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(
 			context.Background(), conformanceUserID, conformanceSpaceID,
@@ -514,7 +521,7 @@ func RunEventHappeningsFacadeConformance(
 
 	runEventHappeningParticipantsConformance(t, newFacade)
 
-	t.Run("StaleExpectedVersionFailsWithoutChangingEvent", func(t *testing.T) {
+	t.Run("StaleExpectedVersionFailsWithoutChangingEvent", func(t conformanceT) {
 		facade := newFacade(t)
 		created, err := facade.CreateEventHappening(context.Background(), conformanceUserID, conformanceSpaceID,
 			calendariusmodels.CreateEventHappeningRequest{RequestID: "create-versioned", Spec: calendariusmodels.EventHappeningSpec{Title: "Picnic"}})
@@ -533,41 +540,21 @@ func RunEventHappeningsFacadeConformance(
 		}
 	})
 
-	t.Run("ConcurrentCreateReplaysOneCanonicalEvent", func(t *testing.T) {
+	t.Run("ConcurrentCreateReplaysOneCanonicalEvent", func(t conformanceT) {
 		facade := newFacade(t)
 		request := calendariusmodels.CreateEventHappeningRequest{
 			RequestID: "concurrent-create",
 			Spec:      calendariusmodels.EventHappeningSpec{Title: "Concurrent picnic"},
 		}
-		const callers = 12
-		results := make(chan calendariusmodels.EventHappeningMutation, callers)
-		errorsCh := make(chan error, callers)
-		var start sync.WaitGroup
-		start.Add(1)
-		var done sync.WaitGroup
-		for range callers {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				start.Wait()
-				result, err := facade.CreateEventHappening(context.Background(), conformanceUserID, conformanceSpaceID, request)
-				if err != nil {
-					errorsCh <- err
-					return
-				}
-				results <- result
-			}()
-		}
-		start.Done()
-		done.Wait()
-		close(results)
-		close(errorsCh)
-		for err := range errorsCh {
+		results, err := concurrently(func() (calendariusmodels.EventHappeningMutation, error) {
+			return facade.CreateEventHappening(context.Background(), conformanceUserID, conformanceSpaceID, request)
+		})
+		if err != nil {
 			t.Fatalf("concurrent create: %v", err)
 		}
 		var id string
 		created := 0
-		for result := range results {
+		for _, result := range results {
 			if id == "" {
 				id = result.Event.ID
 			}
@@ -589,21 +576,18 @@ func RunEventHappeningsFacadeConformance(
 // runEventHappeningParticipantsConformance verifies participants on Event
 // Happenings and the version barrier of UpdateEventHappening.
 func runEventHappeningParticipantsConformance(
-	t *testing.T,
-	newFacade func(t *testing.T) facade4calendarius.EventHappeningsFacade,
+	t conformanceT,
+	newFacade func(t conformanceT) facade4calendarius.EventHappeningsFacade,
 ) {
 	t.Helper()
 	ctx := context.Background()
 	const user, space = conformanceUserID, conformanceSpaceID
 
-	t.Run("ParticipantIDsAreExcludedFromFirestore", func(t *testing.T) {
-		field, ok := reflect.TypeFor[calendariusmodels.EventHappening]().FieldByName("ParticipantIDs")
-		if !ok || field.Tag.Get("firestore") != "-" {
-			t.Fatalf(`EventHappening.ParticipantIDs tag = %q, want firestore:"-": receipts must not store participants`, field.Tag)
-		}
+	t.Run("ParticipantIDsAreExcludedFromFirestore", func(t conformanceT) {
+		assertParticipantsAreNotStored(t, reflect.TypeFor[calendariusmodels.EventHappening]())
 	})
 
-	create := func(t *testing.T, facade facade4calendarius.EventHappeningsFacade, requestID string, participants ...string) calendariusmodels.EventHappening {
+	create := func(t conformanceT, facade facade4calendarius.EventHappeningsFacade, requestID string, participants ...string) calendariusmodels.EventHappening {
 		t.Helper()
 		created, err := facade.CreateEventHappening(ctx, user, space, participantsCreateRequest(requestID, participants...))
 		if err != nil {
@@ -615,7 +599,7 @@ func runEventHappeningParticipantsConformance(
 		return created.Event
 	}
 	// assertStored checks the list and version both reads return.
-	assertStored := func(t *testing.T, facade facade4calendarius.EventHappeningsFacade, eventID string, version int64, participants ...string) {
+	assertStored := func(t conformanceT, facade facade4calendarius.EventHappeningsFacade, eventID string, version int64, participants ...string) {
 		t.Helper()
 		got, err := facade.GetEventHappening(ctx, user, space, eventID)
 		if err != nil || got.Version != version || !slices.Equal(got.ParticipantIDs, participants) {
@@ -627,7 +611,7 @@ func runEventHappeningParticipantsConformance(
 		}
 	}
 
-	t.Run("ParticipantsAreReplacedKeptAndCleared", func(t *testing.T) {
+	t.Run("ParticipantsAreReplacedKeptAndCleared", func(t conformanceT) {
 		facade := newFacade(t)
 		event := create(t, facade, "create-participants", "buyer1")
 		assertStored(t, facade, event.ID, event.Version, "buyer1")
@@ -665,7 +649,7 @@ func runEventHappeningParticipantsConformance(
 		}
 	})
 
-	t.Run("InvalidParticipantsAreRefused", func(t *testing.T) {
+	t.Run("InvalidParticipantsAreRefused", func(t conformanceT) {
 		facade := newFacade(t)
 		event := create(t, facade, "create-valid-participants", "buyer1")
 		tooMany := make([]string, calendariusmodels.RecurringParticipantsMax+1)
@@ -691,7 +675,7 @@ func runEventHappeningParticipantsConformance(
 		assertStored(t, facade, event.ID, event.Version, "buyer1")
 	})
 
-	t.Run("ReplayDoesNotStateParticipants", func(t *testing.T) {
+	t.Run("ReplayDoesNotStateParticipants", func(t conformanceT) {
 		facade := newFacade(t)
 		event := create(t, facade, "create-replayed", "buyer1")
 		request := calendariusmodels.UpdateEventHappeningRequest{
@@ -728,7 +712,7 @@ func runEventHappeningParticipantsConformance(
 		}
 	})
 
-	t.Run("UnchangedUpdateIsAVersionBarrier", func(t *testing.T) {
+	t.Run("UnchangedUpdateIsAVersionBarrier", func(t conformanceT) {
 		facade := newFacade(t)
 		event := create(t, facade, "create-barrier", "buyer1")
 		request := calendariusmodels.UpdateEventHappeningRequest{
@@ -753,6 +737,15 @@ func runEventHappeningParticipantsConformance(
 		}
 		assertStored(t, facade, event.ID, event.Version+1, "buyer1")
 	})
+}
+
+// assertParticipantsAreNotStored checks the type receipts store events as.
+func assertParticipantsAreNotStored(t conformanceT, event reflect.Type) {
+	t.Helper()
+	field, ok := event.FieldByName("ParticipantIDs")
+	if !ok || field.Tag.Get("firestore") != "-" {
+		t.Fatalf(`%s.ParticipantIDs tag = %q, want firestore:"-": receipts must not store participants`, event.Name(), field.Tag)
+	}
 }
 
 func participantsCreateRequest(requestID string, participants ...string) calendariusmodels.CreateEventHappeningRequest {
