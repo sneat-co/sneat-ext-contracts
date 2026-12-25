@@ -1,3 +1,13 @@
+## 0.0.12 (2026-12-25)
+
+### 🩹 Fixes
+
+- Follows the calendarius contract patch that it depends on. No change of its own. ([e3ba2fe](https://github.com/sneat-co/sneat-ext-contracts/commit/e3ba2fe))
+
+### 🧱 Updated Dependencies
+
+- Updated calendarius-contract to 0.31.1
+
 ## 0.0.11 (2026-12-17)
 
 ### 🩹 Fixes
