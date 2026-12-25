@@ -14,6 +14,8 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+import { parseVersionPlan } from '../release-candidate/release-candidate.mjs';
+
 const siblingModule = 'github.com/sneat-co/sneat-ext-contracts/';
 
 // Compiled into consumers: not a test, not a fixture.
@@ -31,15 +33,14 @@ export const siblingRequirements = (goMod) =>
     .sort()
     .join('\n');
 
-// The projects a plan releases, from its front matter (`project: patch`).
-export const plannedProjects = (plan) => {
-  const frontMatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(plan)?.[1] ?? '';
-  return [...frontMatter.matchAll(/^['"]?([^'":\s]+)['"]?\s*:\s*['"]?(\w+)/gm)]
-    .filter(([, , bump]) => bump !== 'none')
-    .map(([, project]) => project);
-};
-
 const versionOf = (source) => /const Version = "([^"]+)"/.exec(source ?? '')?.[1];
+
+// Plain x.y.z only, which is what publish.yml tags.
+const isHigher = (version, than) => {
+  const [a, b] = [version, than].map((v) => v.split('.').map(Number));
+  const index = a.findIndex((part, i) => part !== b[i]);
+  return index >= 0 && a[index] > b[index];
+};
 
 /**
  * @param {{ files(): string[], tree(): string[], baseText(p: string): string|undefined,
@@ -52,12 +53,17 @@ export function findUnplannedGoChanges(repo) {
   const families = tree
     .map((file) => /^([^/]+)\/go\.mod$/.exec(file)?.[1])
     .filter((family) => family !== undefined);
-  const planned = new Set(
-    tree
-      .filter((file) => /^\.nx\/version-plans\/[^/]+\.md$/.test(file))
-      .flatMap((file) => plannedProjects(repo.headText(file))),
-  );
+  const planned = new Set();
   const problems = [];
+  // The release tool's own parser: a plan it rejects would pass here, merge,
+  // and then stop every release until someone edits it.
+  for (const file of tree.filter((path) => /^\.nx\/version-plans\/[^/]+\.md$/.test(path))) {
+    try {
+      for (const [project] of parseVersionPlan(repo.headText(file), file)) planned.add(project);
+    } catch (error) {
+      problems.push(error.message);
+    }
+  }
   for (const family of families) {
     const goMod = `${family}/go.mod`;
     const changed = files.filter(
@@ -75,7 +81,8 @@ export function findUnplannedGoChanges(repo) {
       if (!planned.has(project)) {
         problems.push(
           `${family}: ${changed.join(', ')} changed, but no version plan releases ${project}. ` +
-            `Run: pnpm nx release plan patch --projects=${project} --message "<what changed>"`,
+            // Nx sees no change under libs/, so without the flag it writes no plan.
+            `Run: pnpm nx release plan patch --only-touched=false --projects=${project} --message "<what changed>"`,
         );
       }
       continue;
@@ -84,9 +91,15 @@ export function findUnplannedGoChanges(repo) {
     const version = versionOf(repo.headText(versionFile));
     if (version === undefined) {
       problems.push(`${family}: no libs/${family}/project.json and no Version in ${versionFile}, so nothing can release it.`);
-    } else if (repo.tagExists(`${family}/v${version}`)) {
+      continue;
+    }
+    // Compared with the base too: its version may be merged but not tagged yet,
+    // and a lower one would be tagged without becoming the latest.
+    const released = versionOf(repo.baseText(versionFile));
+    if (repo.tagExists(`${family}/v${version}`) || (released !== undefined && !isHigher(version, released))) {
       problems.push(
-        `${family}: ${changed.join(', ')} changed, but ${family}/v${version} is already tagged. Raise Version in ${versionFile}.`,
+        `${family}: ${changed.join(', ')} changed, but ${versionFile} has Version ${version}` +
+          `${released === undefined ? '' : `, and the base has ${released}`}. Raise it to a version that is not tagged.`,
       );
     }
   }

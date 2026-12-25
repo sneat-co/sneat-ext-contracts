@@ -142,7 +142,7 @@ jobs:
           [[ -z "$(git status --porcelain)" ]] || { echo '::error::release candidate left an uncommitted working tree'; exit 1; }
           echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
       # Mint a short-lived installation token for the Sneat Releaser App
-      # (sneat-dev, app id 4986653; Contents: write, Pull requests: write).
+      # (sneat-dev, app id 4986653; Contents, Pull requests and Workflows: write).
       #
       # A GITHUB_TOKEN cannot be used here: GitHub suppresses workflow
       # triggering for events it creates, so a release PR opened with it would
@@ -152,7 +152,7 @@ jobs:
       #
       # An installation token is exempt from the suppression in the same way,
       # but it is not a person: it is scoped to the repositories the App is
-      # installed on, limited to two permissions, and expires within the hour.
+      # installed on, limited to the permissions named below, and expires within the hour.
       # A leak of it cannot reach the rest of the fleet, and it cannot outlive
       # the job the way a PAT outlives everything until someone rotates it.
       - name: Mint the release app token
@@ -167,6 +167,8 @@ jobs:
           # (backstage lesson release-preparation-must-verify-pr-permission).
           permission-contents: write
           permission-pull-requests: write
+          # The reviewed commit below the candidate may change a workflow.
+          permission-workflows: write
 
       - name: Open the protected release pull request
         if: steps.plans.outputs.has == 'true'
