@@ -51,10 +51,12 @@ func (v SourceLinkedDateTaskRelatedRef) Validate() error {
 	if err := v.ItemRef.Validate(); err != nil {
 		return fmt.Errorf("itemRef: %w", err)
 	}
-	for name, value := range map[string]string{"role": v.Role} {
-		if value != strings.TrimSpace(value) || value == "" || len(value) > 100 {
-			return fmt.Errorf("related %s must be a trimmed non-empty identifier of at most 100 bytes", name)
-		}
+	return validateLinkedDateTaskIdentifier("related role", v.Role)
+}
+
+func validateLinkedDateTaskIdentifier(name, value string) error {
+	if value != strings.TrimSpace(value) || value == "" || len(value) > 100 {
+		return fmt.Errorf("%s must be a trimmed non-empty identifier of at most 100 bytes", name)
 	}
 	return nil
 }
@@ -63,10 +65,11 @@ func (v SourceLinkedDateTaskRef) Validate() error {
 	if err := coretypes.ValidateSpaceID(coretypes.SpaceID(v.OwnerSpaceID)); err != nil {
 		return fmt.Errorf("ownerSpaceID: %w", err)
 	}
-	for name, value := range map[string]string{"namespace": v.Namespace, "recordID": v.RecordID} {
-		if value != strings.TrimSpace(value) || value == "" || len(value) > 100 {
-			return fmt.Errorf("%s must be a trimmed non-empty identifier of at most 100 bytes", name)
-		}
+	if err := validateLinkedDateTaskIdentifier("namespace", v.Namespace); err != nil {
+		return err
+	}
+	if err := validateLinkedDateTaskIdentifier("recordID", v.RecordID); err != nil {
+		return err
 	}
 	if err := corevalidate.RecordID(v.RecordID); err != nil {
 		return fmt.Errorf("recordID: %w", err)
@@ -119,8 +122,7 @@ func (v SourceLinkedDateTask) Validate() error {
 		return fmt.Errorf("title must be trimmed and 1..100 bytes")
 	}
 	if v.DueDate != "" {
-		parsed, err := time.Parse("2006-01-02", v.DueDate)
-		if err != nil || parsed.Format("2006-01-02") != v.DueDate {
+		if _, err := time.Parse(time.DateOnly, v.DueDate); err != nil {
 			return fmt.Errorf("invalid dueDate: %w", err)
 		}
 	}

@@ -48,21 +48,13 @@ func NewExecutionEventGrantRequest(event ExecutionEvent, method, resource, conte
 	if ValidateExecutionEvent(event) != nil || validateOpaqueTransportShape(method, resource, contentType, rawBody) != nil {
 		return OperationGrantRequest{}, ErrInvalidGrant
 	}
-	purpose, scope := eventGrantPurpose(event.Kind)
-	if purpose == "" || scope == "" {
-		return OperationGrantRequest{}, ErrInvalidGrant
-	}
-	request := OperationGrantRequest{
-		Purpose: purpose, ProviderID: event.ProviderID, AdapterID: event.AdapterID,
+	return OperationGrantRequest{
+		Purpose: eventGrantPurpose(event.Kind), ProviderID: event.ProviderID, AdapterID: event.AdapterID,
 		CompetitionID: event.CompetitionID, ContestID: event.ContestID,
 		RequestID: event.RequestID, ProviderInstanceID: event.ProviderInstanceID,
 		CommandID: event.CommandID, TypedPayloadDigest: event.TypedPayloadDigest,
 		TransportContentType: contentType,
 		RawTransportDigest:   DigestRawTransportBody(contentType, rawBody),
 		Method:               method, Resource: resource,
-	}
-	if ValidateOperationGrantRequest(request) != nil || GrantScopeForPurpose(request.Purpose) != scope {
-		return OperationGrantRequest{}, ErrInvalidGrant
-	}
-	return request, nil
+	}, nil
 }

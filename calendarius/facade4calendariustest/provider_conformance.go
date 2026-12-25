@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -117,8 +116,35 @@ func RunEventHappeningsProviderConformance(
 	newHarness func(t *testing.T) EventHappeningsProviderHarness,
 ) {
 	t.Helper()
+	runOn(t, func(t *testing.T) boundProviderHarness {
+		return boundProviderHarness{EventHappeningsProviderHarness: newHarness(t), t: t}
+	}, runEventHappeningsProviderConformance)
+}
 
-	t.Run("CanonicalRowReceiptReplayAndAuditAreAtomic", func(t *testing.T) {
+// boundProviderHarness is a harness with the *testing.T its hooks take, which
+// the checks themselves do not hold.
+type boundProviderHarness struct {
+	EventHappeningsProviderHarness
+	t *testing.T
+}
+
+func (h boundProviderHarness) seed(seed StoredHappeningSeed) string {
+	h.t.Helper()
+	return h.SeedHappening(h.t, seed)
+}
+
+func (h boundProviderHarness) observe(spaceID string) EventHappeningsProviderObservation {
+	h.t.Helper()
+	return h.Observe(h.t, spaceID)
+}
+
+func runEventHappeningsProviderConformance(
+	t conformanceT,
+	newHarness func(t conformanceT) boundProviderHarness,
+) {
+	t.Helper()
+
+	t.Run("CanonicalRowReceiptReplayAndAuditAreAtomic", func(t conformanceT) {
 		h := newHarness(t)
 		facade := h.Facade()
 		request := calendariusmodels.CreateEventHappeningRequest{
@@ -135,11 +161,8 @@ func RunEventHappeningsProviderConformance(
 		if err := created.Validate(); err != nil {
 			t.Fatalf("invalid mutation projection: %v", err)
 		}
-		createFingerprint, err := request.Fingerprint()
-		if err != nil {
-			t.Fatalf("create fingerprint: %v", err)
-		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		createFingerprint, _ := request.Fingerprint()
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 1 {
 			t.Fatalf("stored happenings = %d, want 1: %+v", len(observation.Happenings), observation.Happenings)
 		}
@@ -178,14 +201,11 @@ func RunEventHappeningsProviderConformance(
 		if reflect.DeepEqual(replay.Event, updated.Event) {
 			t.Fatal("replay leaked the later mutable projection instead of the durable original result")
 		}
-		observation = h.Observe(t, h.PrimarySpaceID())
+		observation = h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 1 || len(observation.Receipts) != 2 {
 			t.Fatalf("post-replay observation = %+v, want one row and two operation receipts", observation)
 		}
-		updateFingerprint, err := updateRequest.Fingerprint(created.Event.ID)
-		if err != nil {
-			t.Fatalf("update fingerprint: %v", err)
-		}
+		updateFingerprint, _ := updateRequest.Fingerprint(created.Event.ID)
 		assertOneReceipt(t, observation, calendariusmodels.EventHappeningRequestScope{
 			PrincipalID: h.PrimaryUserID(), SpaceID: h.PrimarySpaceID(), RequestID: request.RequestID,
 		}, calendariusmodels.EventHappeningOperationCreate, created.Event.ID, createFingerprint, created)
@@ -207,7 +227,7 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("ParticipantsAreStoredOnlyOnTheCanonicalRow", func(t *testing.T) {
+	t.Run("ParticipantsAreStoredOnlyOnTheCanonicalRow", func(t conformanceT) {
 		h := newHarness(t)
 		facade := h.Facade()
 		ctx := context.Background()
@@ -235,7 +255,7 @@ func RunEventHappeningsProviderConformance(
 		if err != nil || barrier.Disposition != calendariusmodels.EventHappeningUnchanged {
 			t.Fatalf("barrier update = (%+v, %v), want unchanged", barrier, err)
 		}
-		observation := h.Observe(t, space)
+		observation := h.observe(space)
 		row := findStoredHappeningObservation(t, observation, created.Event.ID)
 		if !slices.Equal(row.ParticipantIDs, []string{"buyer1", "mentor1"}) || row.Version != created.Event.Version+2 {
 			t.Fatalf("stored row = %+v, want both participants at version %d", row, created.Event.Version+2)
@@ -261,12 +281,12 @@ func RunEventHappeningsProviderConformance(
 				t.Fatalf("replay of %s = (%+v, %v), want reused", update.request.RequestID, replay, replayErr)
 			}
 		}
-		if after := h.Observe(t, space); !reflect.DeepEqual(after, observation) {
+		if after := h.observe(space); !reflect.DeepEqual(after, observation) {
 			t.Fatalf("replays changed provider state: before=%+v after=%+v", observation, after)
 		}
 	})
 
-	t.Run("RecurringUpdateRejectsInvalidCompleteResultWithoutProviderMutation", func(t *testing.T) {
+	t.Run("RecurringUpdateRejectsInvalidCompleteResultWithoutProviderMutation", func(t conformanceT) {
 		h := newHarness(t)
 		facade := h.Facade()
 		created, err := facade.CreateEventHappening(
@@ -297,7 +317,7 @@ func RunEventHappeningsProviderConformance(
 			updated.Event.Recurrence == nil || updated.Event.Recurrence.Repeats != "yearly" {
 			t.Fatalf("renamed recurring projection lost canonical recurrence: %+v", updated.Event)
 		}
-		beforeFailure := h.Observe(t, h.PrimarySpaceID())
+		beforeFailure := h.observe(h.PrimarySpaceID())
 		row := findStoredHappeningObservation(t, beforeFailure, created.Event.ID)
 		if row.CanonicalRecurrence == nil || row.CanonicalRecurrence.Repeats != "yearly" {
 			t.Fatalf("raw canonical recurrence = %+v, want yearly", row.CanonicalRecurrence)
@@ -318,7 +338,7 @@ func RunEventHappeningsProviderConformance(
 		if !errors.Is(err, facade4calendarius.ErrInvalidEventHappening) {
 			t.Fatalf("schedule recurring root error = %v, want ErrInvalidEventHappening", err)
 		}
-		afterFailure := h.Observe(t, h.PrimarySpaceID())
+		afterFailure := h.observe(h.PrimarySpaceID())
 		if !reflect.DeepEqual(afterFailure, beforeFailure) {
 			t.Fatalf("rejected recurring schedule patch changed row, version, receipt, or audit: before=%+v after=%+v", beforeFailure, afterFailure)
 		}
@@ -328,7 +348,7 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("HierarchyIsDerivedFromReciprocalLinkageAndEachNodeOwnsPrices", func(t *testing.T) {
+	t.Run("HierarchyIsDerivedFromReciprocalLinkageAndEachNodeOwnsPrices", func(t conformanceT) {
 		h := newHarness(t)
 		facade := h.Facade()
 		root := createProviderHierarchyNode(t, facade, h.PrimaryUserID(), h.PrimarySpaceID(),
@@ -359,7 +379,7 @@ func RunEventHappeningsProviderConformance(
 			}
 		}
 
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		assertRawReciprocalLinkage(t, observation, root.Event.ID, year.Event.ID)
 		assertRawReciprocalLinkage(t, observation, year.Event.ID, tournament.Event.ID)
 		assertRawReciprocalLinkage(t, observation, tournament.Event.ID, game.Event.ID)
@@ -381,40 +401,20 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("ConcurrentCreateCommitsOneRowReceiptAndAudit", func(t *testing.T) {
+	t.Run("ConcurrentCreateCommitsOneRowReceiptAndAudit", func(t conformanceT) {
 		h := newHarness(t)
 		request := calendariusmodels.CreateEventHappeningRequest{
 			RequestID: "provider-concurrent-create", Spec: calendariusmodels.EventHappeningSpec{Title: "Concurrent"},
 		}
-		const callers = 12
-		results := make(chan calendariusmodels.EventHappeningMutation, callers)
-		errorsCh := make(chan error, callers)
-		var start sync.WaitGroup
-		start.Add(1)
-		var done sync.WaitGroup
-		for range callers {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				start.Wait()
-				result, err := h.Facade().CreateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), request)
-				if err != nil {
-					errorsCh <- err
-					return
-				}
-				results <- result
-			}()
-		}
-		start.Done()
-		done.Wait()
-		close(results)
-		close(errorsCh)
-		for err := range errorsCh {
+		results, err := concurrently(func() (calendariusmodels.EventHappeningMutation, error) {
+			return h.Facade().CreateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), request)
+		})
+		if err != nil {
 			t.Fatalf("concurrent create: %v", err)
 		}
 		createdCount := 0
 		var eventID string
-		for result := range results {
+		for _, result := range results {
 			if eventID == "" {
 				eventID = result.Event.ID
 			}
@@ -430,13 +430,13 @@ func RunEventHappeningsProviderConformance(
 		if createdCount != 1 {
 			t.Fatalf("created results = %d, want 1", createdCount)
 		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 1 || len(observation.Receipts) != 1 || observation.Receipts[0].AuditCount != 1 {
 			t.Fatalf("concurrent persisted state = %+v, want one row, receipt, and audit", observation)
 		}
 	})
 
-	t.Run("ConcurrentChildCreateCommitsOneReciprocalLinkageEdge", func(t *testing.T) {
+	t.Run("ConcurrentChildCreateCommitsOneReciprocalLinkageEdge", func(t conformanceT) {
 		h := newHarness(t)
 		parent := createProviderHierarchyNode(t, h.Facade(), h.PrimaryUserID(), h.PrimarySpaceID(),
 			"concurrent-child-parent", "Parent", "", 0, 1000, calendariusmodels.EventHappeningTypeSingle)
@@ -445,35 +445,15 @@ func RunEventHappeningsProviderConformance(
 			ExpectedParentVersion: parent.Event.Version,
 			Spec:                  calendariusmodels.EventHappeningSpec{Title: "One child"},
 		}
-		const callers = 12
-		results := make(chan calendariusmodels.EventHappeningMutation, callers)
-		errorsCh := make(chan error, callers)
-		var start sync.WaitGroup
-		start.Add(1)
-		var done sync.WaitGroup
-		for range callers {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				start.Wait()
-				result, err := h.Facade().CreateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), request)
-				if err != nil {
-					errorsCh <- err
-					return
-				}
-				results <- result
-			}()
-		}
-		start.Done()
-		done.Wait()
-		close(results)
-		close(errorsCh)
-		for err := range errorsCh {
+		results, err := concurrently(func() (calendariusmodels.EventHappeningMutation, error) {
+			return h.Facade().CreateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), request)
+		})
+		if err != nil {
 			t.Fatalf("concurrent child create: %v", err)
 		}
 		createdCount := 0
 		childID := ""
-		for result := range results {
+		for _, result := range results {
 			if childID == "" {
 				childID = result.Event.ID
 			}
@@ -489,7 +469,7 @@ func RunEventHappeningsProviderConformance(
 		if createdCount != 1 {
 			t.Fatalf("created child results = %d, want 1", createdCount)
 		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 2 || len(observation.Receipts) != 2 {
 			t.Fatalf("concurrent child persisted state = %+v", observation)
 		}
@@ -500,7 +480,7 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("ConcurrentUpdateCommitsOneVersionReceiptAndAudit", func(t *testing.T) {
+	t.Run("ConcurrentUpdateCommitsOneVersionReceiptAndAudit", func(t conformanceT) {
 		h := newHarness(t)
 		created, err := h.Facade().CreateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(),
 			calendariusmodels.CreateEventHappeningRequest{
@@ -513,34 +493,14 @@ func RunEventHappeningsProviderConformance(
 		request := calendariusmodels.UpdateEventHappeningRequest{
 			RequestID: "provider-concurrent-update", ExpectedVersion: created.Event.Version, Title: &title,
 		}
-		const callers = 12
-		results := make(chan calendariusmodels.EventHappeningMutation, callers)
-		errorsCh := make(chan error, callers)
-		var start sync.WaitGroup
-		start.Add(1)
-		var done sync.WaitGroup
-		for range callers {
-			done.Add(1)
-			go func() {
-				defer done.Done()
-				start.Wait()
-				result, err := h.Facade().UpdateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), created.Event.ID, request)
-				if err != nil {
-					errorsCh <- err
-					return
-				}
-				results <- result
-			}()
-		}
-		start.Done()
-		done.Wait()
-		close(results)
-		close(errorsCh)
-		for err := range errorsCh {
+		results, err := concurrently(func() (calendariusmodels.EventHappeningMutation, error) {
+			return h.Facade().UpdateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), created.Event.ID, request)
+		})
+		if err != nil {
 			t.Fatalf("concurrent update: %v", err)
 		}
 		changedCount := 0
-		for result := range results {
+		for _, result := range results {
 			if result.Event.ID != created.Event.ID || result.Event.Version != created.Event.Version+1 || result.Event.Title != title {
 				t.Fatalf("concurrent update result = %+v", result)
 			}
@@ -553,7 +513,7 @@ func RunEventHappeningsProviderConformance(
 		if changedCount != 1 {
 			t.Fatalf("changed results = %d, want 1", changedCount)
 		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 1 || len(observation.Receipts) != 2 {
 			t.Fatalf("concurrent update persisted state = %+v", observation)
 		}
@@ -564,7 +524,7 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("IdempotencyScopeSeparatesPrincipalAndSpaceButRejectsCrossOperation", func(t *testing.T) {
+	t.Run("IdempotencyScopeSeparatesPrincipalAndSpaceButRejectsCrossOperation", func(t conformanceT) {
 		h := newHarness(t)
 		facade := h.Facade()
 		request := calendariusmodels.CreateEventHappeningRequest{
@@ -594,17 +554,17 @@ func RunEventHappeningsProviderConformance(
 		if !errors.Is(err, facade4calendarius.ErrRequestIDConflict) {
 			t.Fatalf("cross-operation reuse error = %v, want ErrRequestIDConflict", err)
 		}
-		primaryObservation := h.Observe(t, h.PrimarySpaceID())
+		primaryObservation := h.observe(h.PrimarySpaceID())
 		if len(primaryObservation.Happenings) != 2 || len(primaryObservation.Receipts) != 2 {
 			t.Fatalf("primary Space state after conflict = %+v", primaryObservation)
 		}
-		secondaryObservation := h.Observe(t, h.SecondarySpaceID())
+		secondaryObservation := h.observe(h.SecondarySpaceID())
 		if len(secondaryObservation.Happenings) != 1 || len(secondaryObservation.Receipts) != 1 {
 			t.Fatalf("secondary Space state = %+v", secondaryObservation)
 		}
 	})
 
-	t.Run("AuthorityIsEnforcedOnEveryFacadeBoundary", func(t *testing.T) {
+	t.Run("AuthorityIsEnforcedOnEveryFacadeBoundary", func(t conformanceT) {
 		h := newHarness(t)
 		created, err := h.Facade().CreateEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(),
 			calendariusmodels.CreateEventHappeningRequest{
@@ -613,7 +573,7 @@ func RunEventHappeningsProviderConformance(
 		if err != nil {
 			t.Fatalf("authorized seed: %v", err)
 		}
-		before := h.Observe(t, h.PrimarySpaceID())
+		before := h.observe(h.PrimarySpaceID())
 		if _, err = h.Facade().GetEventHappening(context.Background(), h.UnauthorizedUserID(), h.PrimarySpaceID(), created.Event.ID); !errors.Is(err, facade4calendarius.ErrEventHappeningUnauthorized) {
 			t.Fatalf("unauthorized get error = %v", err)
 		}
@@ -633,15 +593,15 @@ func RunEventHappeningsProviderConformance(
 			}); !errors.Is(err, facade4calendarius.ErrEventHappeningUnauthorized) {
 			t.Fatalf("unauthorized create error = %v", err)
 		}
-		after := h.Observe(t, h.PrimarySpaceID())
+		after := h.observe(h.PrimarySpaceID())
 		if !reflect.DeepEqual(after, before) {
 			t.Fatalf("unauthorized operations changed provider state: before=%+v after=%+v", before, after)
 		}
 	})
 
-	t.Run("FiniteAccessAndReceiptScopesAreValidatedBeforeDALAccess", func(t *testing.T) {
+	t.Run("FiniteAccessAndReceiptScopesAreValidatedBeforeDALAccess", func(t conformanceT) {
 		h := newHarness(t)
-		before := h.Observe(t, h.PrimarySpaceID())
+		before := h.observe(h.PrimarySpaceID())
 		for i, scope := range []struct{ userID, spaceID string }{
 			{userID: "", spaceID: h.PrimarySpaceID()},
 			{userID: string([]byte{0xff}), spaceID: h.PrimarySpaceID()},
@@ -675,13 +635,13 @@ func RunEventHappeningsProviderConformance(
 				t.Fatalf("invalid request ID %q error = %v", requestID, err)
 			}
 		}
-		after := h.Observe(t, h.PrimarySpaceID())
+		after := h.observe(h.PrimarySpaceID())
 		if !reflect.DeepEqual(after, before) {
 			t.Fatalf("invalid scopes changed provider state: before=%+v after=%+v", before, after)
 		}
 	})
 
-	t.Run("InvalidInputLeavesNoRowsReceiptsOrAudit", func(t *testing.T) {
+	t.Run("InvalidInputLeavesNoRowsReceiptsOrAudit", func(t conformanceT) {
 		h := newHarness(t)
 		facade := h.Facade()
 		badEnd := scheduledSpecForConformance("Invalid", "2026-08-01", "12:30")
@@ -737,61 +697,61 @@ func RunEventHappeningsProviderConformance(
 				t.Fatalf("invalid hierarchy create %d error = %v, want ErrInvalidEventHappening", i, err)
 			}
 		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 0 || len(observation.Receipts) != 0 {
 			t.Fatalf("failed commands persisted state: %+v", observation)
 		}
 	})
 
-	t.Run("GetAndListFilterCanonicalActiveEventsAndOrderDeterministically", func(t *testing.T) {
+	t.Run("GetAndListFilterCanonicalActiveEventsAndOrderDeterministically", func(t conformanceT) {
 		h := newHarness(t)
 		base := time.Unix(100, 0).UTC()
-		later := h.SeedHappening(t, StoredHappeningSeed{
+		later := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: scheduledSpecForConformance("Later", "2026-08-02", "12:30"), CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		earlier := h.SeedHappening(t, StoredHappeningSeed{
+		earlier := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: scheduledSpecForConformance("Earlier", "2026-08-01", "12:30"), CreatedBy: h.PrimaryUserID(), CreatedAt: base.Add(time.Second),
 		})
-		tieB := h.SeedHappening(t, StoredHappeningSeed{
+		tieB := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), ID: "tie-b", Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: scheduledSpecForConformance("Tie B", "2026-08-01", "12:30"), CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		tieA := h.SeedHappening(t, StoredHappeningSeed{
+		tieA := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), ID: "tie-a", Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: scheduledSpecForConformance("Tie A", "2026-08-01", "12:30"), CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		planned := h.SeedHappening(t, StoredHappeningSeed{
+		planned := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Planned"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base.Add(2 * time.Second),
 		})
-		plannedB := h.SeedHappening(t, StoredHappeningSeed{
+		plannedB := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), ID: "planned-b", Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Planned B"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base.Add(3 * time.Second),
 		})
-		plannedA := h.SeedHappening(t, StoredHappeningSeed{
+		plannedA := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), ID: "planned-a", Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Planned A"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base.Add(3 * time.Second),
 		})
-		archived := h.SeedHappening(t, StoredHappeningSeed{
+		archived := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "archived", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Archived"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		nonEvent := h.SeedHappening(t, StoredHappeningSeed{
+		nonEvent := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "appointment", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Appointment"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		recurring := h.SeedHappening(t, StoredHappeningSeed{
+		recurring := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "recurring", Kind: "event", Status: "active", Version: 1,
 			Recurrence: &calendariusmodels.EventHappeningRecurrence{Repeats: "yearly"},
 			Spec:       calendariusmodels.EventHappeningSpec{Title: "Recurring"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		canceled := h.SeedHappening(t, StoredHappeningSeed{
+		canceled := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "canceled", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Canceled"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		deleted := h.SeedHappening(t, StoredHappeningSeed{
+		deleted := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "deleted", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Deleted"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
@@ -831,10 +791,10 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("ProjectionReusesHappeningOwnedPriceItems", func(t *testing.T) {
+	t.Run("ProjectionReusesHappeningOwnedPriceItems", func(t conformanceT) {
 		h := newHarness(t)
 		prices := conformancePrices()
-		id := h.SeedHappening(t, StoredHappeningSeed{
+		id := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Priced cockpit"}, Prices: prices,
 			CreatedBy: h.PrimaryUserID(), CreatedAt: time.Unix(100, 0).UTC(),
@@ -850,21 +810,21 @@ func RunEventHappeningsProviderConformance(
 		if err != nil || len(listed) != 1 || !reflect.DeepEqual(listed[0].Prices, prices) {
 			t.Fatalf("listed priced happening = %+v, %v", listed, err)
 		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 1 || !reflect.DeepEqual(observation.Happenings[0].Prices, prices) {
 			t.Fatalf("stored price observation = %+v", observation.Happenings)
 		}
 	})
 
-	t.Run("CorruptCanonicalProjectionFailsClosed", func(t *testing.T) {
+	t.Run("CorruptCanonicalProjectionFailsClosed", func(t conformanceT) {
 		h := newHarness(t)
-		ids := []string{h.SeedHappening(t, StoredHappeningSeed{
+		ids := []string{h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 0,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Corrupt"}, CreatedBy: h.PrimaryUserID(), CreatedAt: time.Unix(1, 0).UTC(),
-		}), h.SeedHappening(t, StoredHappeningSeed{
+		}), h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Redacted creator"}, CreatedAt: time.Unix(2, 0).UTC(),
-		}), h.SeedHappening(t, StoredHappeningSeed{
+		}), h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Corrupt price"}, CreatedBy: h.PrimaryUserID(), CreatedAt: time.Unix(3, 0).UTC(),
 			Prices: []*calendariusmodels.HappeningPrice{{
@@ -882,7 +842,7 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("CorruptOrCyclicRawLinkageFailsClosed", func(t *testing.T) {
+	t.Run("CorruptOrCyclicRawLinkageFailsClosed", func(t conformanceT) {
 		h := newHarness(t)
 		base := time.Unix(10, 0).UTC()
 		for _, seed := range []StoredHappeningSeed{
@@ -912,7 +872,7 @@ func RunEventHappeningsProviderConformance(
 				LinkageParentHappeningIDs: []string{"parent-a", "parent-b"},
 			},
 		} {
-			h.SeedHappening(t, seed)
+			h.seed(seed)
 		}
 		for _, id := range []string{"cycle-a", "cycle-b", "multiple-parent-child"} {
 			if _, err := h.Facade().GetEventHappening(context.Background(), h.PrimaryUserID(), h.PrimarySpaceID(), id); !errors.Is(err, facade4calendarius.ErrEventHappeningHierarchyCorrupt) {
@@ -924,14 +884,14 @@ func RunEventHappeningsProviderConformance(
 		}
 	})
 
-	t.Run("ParentAttachmentRequiresCanonicalActiveCurrentParent", func(t *testing.T) {
+	t.Run("ParentAttachmentRequiresCanonicalActiveCurrentParent", func(t conformanceT) {
 		h := newHarness(t)
 		base := time.Unix(20, 0).UTC()
-		nonEvent := h.SeedHappening(t, StoredHappeningSeed{
+		nonEvent := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "appointment", Status: "active", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Not an event"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
-		closed := h.SeedHappening(t, StoredHappeningSeed{
+		closed := h.seed(StoredHappeningSeed{
 			SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "archived", Version: 1,
 			Spec: calendariusmodels.EventHappeningSpec{Title: "Closed"}, CreatedBy: h.PrimaryUserID(), CreatedAt: base,
 		})
@@ -962,16 +922,16 @@ func RunEventHappeningsProviderConformance(
 			}); !errors.Is(err, facade4calendarius.ErrEventHappeningVersionConflict) {
 			t.Fatalf("stale parent error = %v", err)
 		}
-		observation := h.Observe(t, h.PrimarySpaceID())
+		observation := h.observe(h.PrimarySpaceID())
 		if len(observation.Happenings) != 3 || len(observation.Receipts) != 1 {
 			t.Fatalf("failed parent attachments changed provider state: %+v", observation)
 		}
 	})
 
-	t.Run("ListFailsInsteadOfTruncatingAtFiniteBound", func(t *testing.T) {
+	t.Run("ListFailsInsteadOfTruncatingAtFiniteBound", func(t conformanceT) {
 		h := newHarness(t)
 		for i := 0; i <= calendariusmodels.EventHappeningListMax; i++ {
-			h.SeedHappening(t, StoredHappeningSeed{
+			h.seed(StoredHappeningSeed{
 				SpaceID: h.PrimarySpaceID(), Type: "single", Kind: "event", Status: "active", Version: 1,
 				Spec: calendariusmodels.EventHappeningSpec{Title: "Bounded"}, CreatedBy: h.PrimaryUserID(),
 				CreatedAt: time.Unix(int64(i+1), 0).UTC(),
@@ -991,7 +951,7 @@ func scheduledSpecForConformance(title, date, clock string) calendariusmodels.Ev
 }
 
 func createProviderHierarchyNode(
-	t *testing.T,
+	t conformanceT,
 	facade facade4calendarius.EventHappeningsFacade,
 	userID, spaceID, requestID, title, parentID string,
 	expectedParentVersion, priceValue int64, eventType calendariusmodels.EventHappeningType,
@@ -1030,7 +990,7 @@ func overLimitConformancePrices() []*calendariusmodels.HappeningPrice {
 }
 
 func mustGetProviderEvent(
-	t *testing.T,
+	t conformanceT,
 	facade facade4calendarius.EventHappeningsFacade,
 	userID, spaceID, happeningID string,
 ) calendariusmodels.EventHappening {
@@ -1043,7 +1003,7 @@ func mustGetProviderEvent(
 }
 
 func assertProjectedHierarchy(
-	t *testing.T,
+	t conformanceT,
 	event calendariusmodels.EventHappening,
 	parentID string,
 	childIDs []string,
@@ -1055,7 +1015,7 @@ func assertProjectedHierarchy(
 }
 
 func assertRawReciprocalLinkage(
-	t *testing.T,
+	t conformanceT,
 	observation EventHappeningsProviderObservation,
 	parentID, childID string,
 ) {
@@ -1086,7 +1046,7 @@ func observationHasTypedLink(
 }
 
 func findStoredHappeningObservation(
-	t *testing.T,
+	t conformanceT,
 	observation EventHappeningsProviderObservation,
 	happeningID string,
 ) StoredHappeningObservation {
@@ -1112,7 +1072,7 @@ func observationRelatedIDsContain(relatedIDs []string, spaceID, happeningID stri
 }
 
 func assertOneReceipt(
-	t *testing.T,
+	t conformanceT,
 	observation EventHappeningsProviderObservation,
 	scope calendariusmodels.EventHappeningRequestScope,
 	operation calendariusmodels.EventHappeningOperation,

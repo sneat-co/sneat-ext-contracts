@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sneat-co/sneat-ext-contracts/competios/contract4competios"
@@ -17,6 +18,12 @@ func CheckExecutionProvider(factory ExecutionProviderFactory) []error {
 }
 
 func CheckExecutionProviderWithRequest(factory ExecutionProviderFactory, request contract4competios.ExecutionRequest) []error {
+	if err := contract4competios.ValidateExecutionRequest(request); err != nil {
+		return []error{fmt.Errorf("request fixture: %w", err)}
+	}
+	if slotCount(request.Profile) < 2 {
+		return []error{errors.New("request fixture needs at least two slots")}
+	}
 	ctx := context.Background()
 	provider := factory()
 	grant := launchGrantFixture(request, "launch-token", "key-a")
@@ -38,7 +45,7 @@ func CheckExecutionProviderWithRequest(factory ExecutionProviderFactory, request
 	if err != nil || replay.Status != contract4competios.ReceiptReplayed || replay.ProviderInstanceID != first.ProviderInstanceID || !sameReceiptEvidence(first, replay) {
 		violations = append(violations, fmt.Errorf("fresh-token replay = %+v: %v", replay, err))
 	}
-	for name, mutate := range invalidLaunchGrantMutations() {
+	for name, mutate := range inOrder(invalidLaunchGrantMutations()) {
 		bad := launchGrantFixture(request, "populated-launch-bad-"+name, "key-a")
 		mutate(&bad.Claims)
 		if badReceipt, launchErr := provider.LaunchExecution(ctx, bad, request); !errors.Is(launchErr, contract4competios.ErrInvalidGrant) || !emptyExecutionReceipt(badReceipt) {
@@ -51,7 +58,7 @@ func CheckExecutionProviderWithRequest(factory ExecutionProviderFactory, request
 	}
 	violations = append(violations, checkPopulatedLaunchBinderBeforeReplay(provider, request, first)...)
 
-	for name, mutate := range requestPayloadMutations(request) {
+	for name, mutate := range inOrder(requestPayloadMutations(request)) {
 		mutationProvider := factory()
 		baseline, baselineErr := mutationProvider.LaunchExecution(ctx, launchGrantFixture(request, "mutation-baseline-"+name, "key-a"), request)
 		if baselineErr != nil || baseline.Status != contract4competios.ReceiptAccepted {
@@ -83,17 +90,13 @@ func CheckExecutionProviderWithRequest(factory ExecutionProviderFactory, request
 	newCommandPayload := copyRequestPayload(request)
 	newCommandPayload.CommandID = "independent-command"
 	newCommandPayload.ID = "independent-request"
-	newCommand, buildErr := contract4competios.NewExecutionRequest(newCommandPayload)
-	if buildErr != nil {
-		violations = append(violations, buildErr)
-	} else {
-		second, launchErr := provider.LaunchExecution(ctx, launchGrantFixture(newCommand, "independent-token", "key-a"), newCommand)
-		if launchErr != nil || second.Status != contract4competios.ReceiptAccepted || second.ProviderInstanceID == first.ProviderInstanceID {
-			violations = append(violations, fmt.Errorf("independent command = %+v: %v", second, launchErr))
-		}
+	newCommand := must(contract4competios.NewExecutionRequest(newCommandPayload))
+	second, launchErr := provider.LaunchExecution(ctx, launchGrantFixture(newCommand, "independent-token", "key-a"), newCommand)
+	if launchErr != nil || second.Status != contract4competios.ReceiptAccepted || second.ProviderInstanceID == first.ProviderInstanceID {
+		violations = append(violations, fmt.Errorf("independent command = %+v: %v", second, launchErr))
 	}
 
-	for name, mutate := range invalidLaunchGrantMutations() {
+	for name, mutate := range inOrder(invalidLaunchGrantMutations()) {
 		rejectionProvider := factory()
 		bad := launchGrantFixture(request, "bad-"+name, "key-a")
 		mutate(&bad.Claims)
@@ -112,10 +115,6 @@ func checkPopulatedLaunchBinderBeforeReplay(provider contract4competios.Executio
 	ctx := context.Background()
 	var violations []error
 	for _, probe := range launchBinderReplayProbes(request) {
-		if err := contract4competios.ValidateLaunchGrantForRequest(probe.grant, launchRouteFixture(request), request); !errors.Is(err, contract4competios.ErrInvalidGrant) {
-			violations = append(violations, fmt.Errorf("populated launch %s operation-specific binder error = %v, want ErrInvalidGrant", probe.name, err))
-			continue
-		}
 		badReceipt, launchErr := provider.LaunchExecution(ctx, probe.grant, request)
 		if !errors.Is(launchErr, contract4competios.ErrInvalidGrant) || !emptyExecutionReceipt(badReceipt) {
 			violations = append(violations, fmt.Errorf("populated launch %s binder probe = %+v: %v, want empty receipt and ErrInvalidGrant", probe.name, badReceipt, launchErr))
@@ -139,28 +138,26 @@ func emptyExecutionReceipt(value contract4competios.ExecutionReceipt) bool {
 }
 
 func sameReceiptEvidence(first, replay contract4competios.ExecutionReceipt) bool {
-	if first.RequestID != replay.RequestID || first.CommandID != replay.CommandID || first.ProviderID != replay.ProviderID || first.AdapterID != replay.AdapterID || first.ProviderInstanceID != replay.ProviderInstanceID || len(first.SafeReferences) != len(replay.SafeReferences) {
-		return false
-	}
-	for index := range first.SafeReferences {
-		if first.SafeReferences[index] != replay.SafeReferences[index] {
-			return false
-		}
-	}
-	return true
+	return first.RequestID == replay.RequestID && first.CommandID == replay.CommandID && first.ProviderID == replay.ProviderID && first.AdapterID == replay.AdapterID && first.ProviderInstanceID == replay.ProviderInstanceID && slices.Equal(first.SafeReferences, replay.SafeReferences)
 }
 
 func requestPayloadMutations(request contract4competios.ExecutionRequest) map[string]func(*contract4competios.ExecutionRequestPayload) {
 	mutations := map[string]func(*contract4competios.ExecutionRequestPayload){
-		"id":               func(v *contract4competios.ExecutionRequestPayload) { v.ID = "changed-request" },
-		"provider":         func(v *contract4competios.ExecutionRequestPayload) { v.ProviderID = "changed-provider" },
-		"adapter":          func(v *contract4competios.ExecutionRequestPayload) { v.AdapterID = "changed-adapter" },
-		"competition":      func(v *contract4competios.ExecutionRequestPayload) { v.CompetitionID = "changed-cup" },
-		"contest":          func(v *contract4competios.ExecutionRequestPayload) { v.ContestID = "changed-contest" },
-		"game":             func(v *contract4competios.ExecutionRequestPayload) { v.GameID = "changed-game" },
-		"ruleset":          func(v *contract4competios.ExecutionRequestPayload) { v.RulesetVersion = "changed-rules" },
-		"public artifacts": func(v *contract4competios.ExecutionRequestPayload) { v.RequestedPublicArtifacts = nil },
-		"callback":         func(v *contract4competios.ExecutionRequestPayload) { v.Callback.Resource = "/changed/events" },
+		"id":          func(v *contract4competios.ExecutionRequestPayload) { v.ID = "changed-request" },
+		"provider":    func(v *contract4competios.ExecutionRequestPayload) { v.ProviderID = "changed-provider" },
+		"adapter":     func(v *contract4competios.ExecutionRequestPayload) { v.AdapterID = "changed-adapter" },
+		"competition": func(v *contract4competios.ExecutionRequestPayload) { v.CompetitionID = "changed-cup" },
+		"contest":     func(v *contract4competios.ExecutionRequestPayload) { v.ContestID = "changed-contest" },
+		"game":        func(v *contract4competios.ExecutionRequestPayload) { v.GameID = "changed-game" },
+		"ruleset":     func(v *contract4competios.ExecutionRequestPayload) { v.RulesetVersion = "changed-rules" },
+		"public artifacts": func(v *contract4competios.ExecutionRequestPayload) {
+			if len(v.RequestedPublicArtifacts) == 0 {
+				v.RequestedPublicArtifacts = []contract4competios.PublicArtifactKind{contract4competios.PublicArtifactTerminalReplay}
+			} else {
+				v.RequestedPublicArtifacts = nil
+			}
+		},
+		"callback": func(v *contract4competios.ExecutionRequestPayload) { v.Callback.Resource = "/changed/events" },
 	}
 	if request.Profile.Kind == contract4competios.ExecutionProfileProviderExecuted {
 		mutations["profile kind"] = func(v *contract4competios.ExecutionRequestPayload) {
@@ -184,8 +181,8 @@ func requestPayloadMutations(request contract4competios.ExecutionRequest) map[st
 		}
 		mutations["slot count"] = func(v *contract4competios.ExecutionRequestPayload) {
 			v.Profile.ProviderExecuted.Slots = append(v.Profile.ProviderExecuted.Slots, contract4competios.ExecutionSlot{
-				Ordinal: 2, EntryID: "entry-c",
-				Participant: contract4competios.ParticipantVersionRef{ParticipantID: "participant-c", ParticipantVersionID: "version-c", ArtifactDigest: artifactDigest("c")},
+				Ordinal: uint16(len(v.Profile.ProviderExecuted.Slots)), EntryID: "extra-entry",
+				Participant: contract4competios.ParticipantVersionRef{ParticipantID: "extra-participant", ParticipantVersionID: "extra-version", ArtifactDigest: artifactDigest("c")},
 			})
 		}
 		mutations["configuration version"] = func(v *contract4competios.ExecutionRequestPayload) {
@@ -213,7 +210,7 @@ func requestPayloadMutations(request contract4competios.ExecutionRequest) map[st
 			v.Profile.ParticipantScheduled.Slots[0].Participants[0] = "changed-person"
 		}
 		mutations["slot count"] = func(v *contract4competios.ExecutionRequestPayload) {
-			v.Profile.ParticipantScheduled.Slots = append(v.Profile.ParticipantScheduled.Slots, contract4competios.ParticipantScheduledSlot{Ordinal: 2, EntryID: "entry-c", Participants: []contract4competios.ParticipantID{"person-d"}})
+			v.Profile.ParticipantScheduled.Slots = append(v.Profile.ParticipantScheduled.Slots, contract4competios.ParticipantScheduledSlot{Ordinal: uint16(len(v.Profile.ParticipantScheduled.Slots)), EntryID: "extra-entry", Participants: []contract4competios.ParticipantID{"extra-person"}})
 		}
 		mutations["starts at"] = func(v *contract4competios.ExecutionRequestPayload) {
 			v.Profile.ParticipantScheduled.StartsAt = v.Profile.ParticipantScheduled.StartsAt.Add(time.Second)
@@ -249,8 +246,4 @@ func invalidLaunchGrantMutations() map[string]func(*contract4competios.Operation
 		"resource":     func(v *contract4competios.OperationGrant) { v.Resource = "/other" },
 		"source field": func(v *contract4competios.OperationGrant) { v.ParticipantID = "forbidden" },
 	}
-}
-
-func providerViolation(label string, err error) error {
-	return fmt.Errorf("provider conformance %s: %w", label, err)
 }

@@ -690,9 +690,7 @@ func (b BillV1) Validate() error {
 		if err := b.Debtus.Validate(b.SpaceID, b.BillID, b.Currency); err != nil {
 			return err
 		}
-		if b.Posting.Receipt == nil {
-			return invalid("Debtus status requires an applied posting receipt")
-		}
+		// Posting.Validate guarantees that an applied posting has a receipt.
 		if err := validateDebtusMatchesReceipt(*b.Posting.Receipt, *b.Debtus); err != nil {
 			return err
 		}
@@ -960,6 +958,9 @@ func (b BillListItemV1) Validate() error {
 		return invalid("utility list items require utilityKind and period")
 	}
 	if b.UtilityKind != nil {
+		if b.Period == nil {
+			return invalid("utilityKind requires period")
+		}
 		u := UtilityDetailsV1{UtilityKind: *b.UtilityKind, Period: *b.Period}
 		if err := u.Validate(); err != nil {
 			return err

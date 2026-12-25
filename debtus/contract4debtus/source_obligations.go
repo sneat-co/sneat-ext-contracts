@@ -95,6 +95,16 @@ type SourceRef struct {
 	RecordID  string `json:"recordID"`
 }
 
+func (s SourceRef) validate() error {
+	if err := validateToken("source namespace", s.Namespace); err != nil {
+		return err
+	}
+	if err := validateID("source spaceID", s.SpaceID); err != nil {
+		return err
+	}
+	return validateID("source recordID", s.RecordID)
+}
+
 // ContactRef identifies a Debtus party through a contact in the source Space.
 // It deliberately does not identify the authenticated recorder.
 type ContactRef struct {
@@ -131,13 +141,7 @@ type ReconcileSourceObligationsRequest struct {
 // Validate checks contract-level shape and deterministic replay identity.
 // Provider authorization and current membership are runtime responsibilities.
 func (r ReconcileSourceObligationsRequest) Validate() error {
-	if err := validateToken("source namespace", r.Source.Namespace); err != nil {
-		return err
-	}
-	if err := validateID("source spaceID", r.Source.SpaceID); err != nil {
-		return err
-	}
-	if err := validateID("source recordID", r.Source.RecordID); err != nil {
+	if err := r.Source.validate(); err != nil {
 		return err
 	}
 	if err := validateID("recorder userID", r.RecorderUserID); err != nil {
@@ -164,11 +168,7 @@ func (r ReconcileSourceObligationsRequest) Validate() error {
 		}
 		totals[line.Currency] += line.AmountMinor
 	}
-	digest, err := r.CanonicalInputDigest()
-	if err != nil {
-		return err
-	}
-	if r.InputDigest != digest {
+	if digest := r.canonicalInputDigest(); r.InputDigest != digest {
 		return fmt.Errorf("%w: got %q, want %q", ErrDigestMismatch, r.InputDigest, digest)
 	}
 	return nil
@@ -237,6 +237,10 @@ func isCurrencyCode(value string) bool {
 // CanonicalInputDigest returns a deterministic lowercase SHA-256 fingerprint.
 // Lines are ordered by LineID so transport ordering does not change identity.
 func (r ReconcileSourceObligationsRequest) CanonicalInputDigest() (string, error) {
+	return r.canonicalInputDigest(), nil
+}
+
+func (r ReconcileSourceObligationsRequest) canonicalInputDigest() string {
 	lines := append([]ObligationLine(nil), r.DesiredLines...)
 	sort.Slice(lines, func(i, j int) bool { return lines[i].LineID < lines[j].LineID })
 	h := sha256.New()
@@ -269,7 +273,7 @@ func (r ReconcileSourceObligationsRequest) CanonicalInputDigest() (string, error
 		writeString(line.Currency)
 		writeUint64(uint64(line.AmountMinor))
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // ObligationResult maps a stable source line to Debtus-owned obligation IDs.
@@ -527,16 +531,20 @@ func (a SourceObligationActivity) Validate() error {
 		}
 		seen[lineID] = struct{}{}
 	}
-	for name, party := range map[string]ContactRef{"from": a.From, "to": a.To} {
-		if err := validateID(name+" spaceID", party.SpaceID); err != nil {
+	// Ordered, so that one invalid activity always reports the same error.
+	for _, party := range []struct {
+		name string
+		ref  ContactRef
+	}{{"from", a.From}, {"to", a.To}} {
+		if err := validateID(party.name+" spaceID", party.ref.SpaceID); err != nil {
 			return err
 		}
-		if err := validateID(name+" contactID", party.ContactID); err != nil {
+		if err := validateID(party.name+" contactID", party.ref.ContactID); err != nil {
 			return err
 		}
-		if party.SpaceID != a.From.SpaceID {
-			return fmt.Errorf("%w: activity parties must belong to the same source Space", ErrInvalidRequest)
-		}
+	}
+	if a.From.SpaceID != a.To.SpaceID {
+		return fmt.Errorf("%w: activity parties must belong to the same source Space", ErrInvalidRequest)
 	}
 	if a.From.ContactID == a.To.ContactID {
 		return fmt.Errorf("%w: activity from and to contacts must differ", ErrInvalidRequest)
@@ -571,13 +579,7 @@ type ListSourceObligationActivitiesRequest struct {
 
 // Validate checks that the caller requested a bounded page for one source.
 func (r ListSourceObligationActivitiesRequest) Validate() error {
-	if err := validateToken("source namespace", r.Source.Namespace); err != nil {
-		return err
-	}
-	if err := validateID("source spaceID", r.Source.SpaceID); err != nil {
-		return err
-	}
-	if err := validateID("source recordID", r.Source.RecordID); err != nil {
+	if err := r.Source.validate(); err != nil {
 		return err
 	}
 	if err := validateID("actor userID", r.ActorUserID); err != nil {
@@ -620,11 +622,10 @@ func (r RecordSourceObligationRepaymentRequest) Validate() error {
 	if r.ContractVersion != SourceRepaymentContractVersion {
 		return fmt.Errorf("%w: unsupported source repayment contract version %d", ErrInvalidRequest, r.ContractVersion)
 	}
-	if err := validateToken("source namespace", r.Source.Namespace); err != nil {
+	if err := r.Source.validate(); err != nil {
 		return err
 	}
 	for name, value := range map[string]string{
-		"source spaceID": r.Source.SpaceID, "source recordID": r.Source.RecordID,
 		"lineID": r.LineID, "obligationID": r.ObligationID,
 		"operation key": r.OperationKey, "actor userID": r.ActorUserID,
 	} {
@@ -765,13 +766,7 @@ func (r SetSourceObligationDueDateRequest) Validate() error {
 	if r.ContractVersion != SourceDueDateContractVersion {
 		return fmt.Errorf("%w: unsupported source due-date contract version", ErrInvalidRequest)
 	}
-	if err := validateToken("source namespace", r.Source.Namespace); err != nil {
-		return err
-	}
-	if err := validateID("source spaceID", r.Source.SpaceID); err != nil {
-		return err
-	}
-	if err := validateID("source recordID", r.Source.RecordID); err != nil {
+	if err := r.Source.validate(); err != nil {
 		return err
 	}
 	if err := validateID("lineID", r.LineID); err != nil {
@@ -780,27 +775,7 @@ func (r SetSourceObligationDueDateRequest) Validate() error {
 	if err := validateID("operation key", r.OperationKey); err != nil {
 		return err
 	}
-	if r.Title == "" || r.Title != strings.TrimSpace(r.Title) || len(r.Title) > 100 {
-		return fmt.Errorf("%w: title must be trimmed and 1..100 bytes", ErrInvalidRequest)
-	}
-	if r.DueDate != "" {
-		parsed, err := time.Parse("2006-01-02", r.DueDate)
-		if err != nil || parsed.Format("2006-01-02") != r.DueDate {
-			return fmt.Errorf("%w: dueDate must be YYYY-MM-DD", ErrInvalidRequest)
-		}
-	}
-	if r.TodoListID != "" {
-		if err := validateID("todoListID", r.TodoListID); err != nil {
-			return err
-		}
-	}
-	if r.ExpectedRevision > 9_007_199_254_740_991 {
-		return fmt.Errorf("%w: expectedRevision exceeds browser safe integer", ErrInvalidRequest)
-	}
-	if r.ActorUserID == "" {
-		return fmt.Errorf("%w: authenticated actor is required", ErrInvalidRequest)
-	}
-	return nil
+	return validateDueDateCommand(r.Title, r.DueDate, r.TodoListID, r.ExpectedRevision, r.ActorUserID)
 }
 
 type SourceObligationDueDateState string
@@ -827,16 +802,10 @@ type SourceObligationDueDateResult struct {
 }
 
 func (r SourceObligationDueDateResult) Validate() error {
-	if r.ContractVersion != SourceDueDateContractVersion || r.Revision == 0 || r.Revision > 9_007_199_254_740_991 {
+	if r.ContractVersion != SourceDueDateContractVersion || r.Revision == 0 || r.Revision > maxBrowserSafeInteger {
 		return fmt.Errorf("%w: invalid due-date result version or revision", ErrInvalidRequest)
 	}
-	if err := validateToken("source namespace", r.Source.Namespace); err != nil {
-		return err
-	}
-	if err := validateID("source spaceID", r.Source.SpaceID); err != nil {
-		return err
-	}
-	if err := validateID("source recordID", r.Source.RecordID); err != nil {
+	if err := r.Source.validate(); err != nil {
 		return err
 	}
 	if err := validateID("lineID", r.LineID); err != nil {
@@ -848,28 +817,16 @@ func (r SourceObligationDueDateResult) Validate() error {
 	if err := validateID("updatedBy", r.UpdatedBy); err != nil {
 		return err
 	}
-	if r.Title != "" && (r.Title != strings.TrimSpace(r.Title) || len(r.Title) > 100) {
-		return fmt.Errorf("%w: title must be trimmed and at most 100 bytes", ErrInvalidRequest)
+	if err := validateOptionalTitle(r.Title); err != nil {
+		return err
 	}
 	if r.UpdatedAt.IsZero() {
 		return fmt.Errorf("%w: updatedAt is required", ErrInvalidRequest)
 	}
-	if r.DueDate != "" {
-		parsed, err := time.Parse("2006-01-02", r.DueDate)
-		if err != nil || parsed.Format("2006-01-02") != r.DueDate {
-			return fmt.Errorf("%w: dueDate must be YYYY-MM-DD", ErrInvalidRequest)
-		}
+	if err := validateOptionalDueDate(r.DueDate); err != nil {
+		return err
 	}
-	switch r.State {
-	case SourceObligationDueDateActive:
-		if r.DueDate == "" {
-			return fmt.Errorf("%w: active due-date task requires dueDate", ErrInvalidRequest)
-		}
-	case SourceObligationDueDateCompleted, SourceObligationDueDateCanceled:
-	default:
-		return fmt.Errorf("%w: unsupported due-date task state", ErrInvalidRequest)
-	}
-	return nil
+	return validateDueDateState(r.State, r.DueDate)
 }
 
 type SourceObligationDueDates interface {

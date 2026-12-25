@@ -81,10 +81,8 @@ type ResolveFinancialEnrollmentRequest struct {
 }
 
 func (r ResolveFinancialEnrollmentRequest) Validate() error {
-	for name, value := range map[string]string{"ownerSpaceID": r.OwnerSpaceID, "happeningID": r.HappeningID, "operationID": r.OperationID} {
-		if err := validateFinancialCommitmentID(name, value); err != nil {
-			return err
-		}
+	if err := validateFinancialCommitmentIDs(namedID{"ownerSpaceID", r.OwnerSpaceID}, namedID{"happeningID", r.HappeningID}, namedID{"operationID", r.OperationID}); err != nil {
+		return err
 	}
 	if r.Scope.Subjects == nil {
 		return fmt.Errorf("financial enrollment subjects must be an array")

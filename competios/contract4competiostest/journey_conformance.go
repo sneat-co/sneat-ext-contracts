@@ -123,23 +123,15 @@ func (s *journeyEventSink) SubmitExecutionEvent(_ context.Context, grant contrac
 		return contract4competios.EventAcknowledgement{}, err
 	}
 	s.events[event.CommandID] = journeyStoredEvent{digest: event.TypedPayloadDigest}
-	s.state = journeyStateForEvent(event.Kind)
+	s.state = journeyStates[event.Kind]
 	return contract4competios.EventAcknowledgement{Status: contract4competios.EventAcknowledgementAccepted}, nil
 }
 
-func journeyStateForEvent(kind contract4competios.LifecycleEventKind) contract4competios.ExecutionState {
-	switch kind {
-	case contract4competios.LifecycleEventStarted:
-		return contract4competios.ExecutionStateStarted
-	case contract4competios.LifecycleEventCompleted:
-		return contract4competios.ExecutionStateCompleted
-	case contract4competios.LifecycleEventFailed:
-		return contract4competios.ExecutionStateFailed
-	case contract4competios.LifecycleEventCancelled:
-		return contract4competios.ExecutionStateCancelled
-	default:
-		return ""
-	}
+var journeyStates = map[contract4competios.LifecycleEventKind]contract4competios.ExecutionState{
+	contract4competios.LifecycleEventStarted:   contract4competios.ExecutionStateStarted,
+	contract4competios.LifecycleEventCompleted: contract4competios.ExecutionStateCompleted,
+	contract4competios.LifecycleEventFailed:    contract4competios.ExecutionStateFailed,
+	contract4competios.LifecycleEventCancelled: contract4competios.ExecutionStateCancelled,
 }
 
 func privacyViolations(label string, value any) []error {

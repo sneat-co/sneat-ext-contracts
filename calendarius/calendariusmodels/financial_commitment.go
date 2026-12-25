@@ -42,7 +42,7 @@ func (q FinancialCommitmentQuery) Validate() error {
 	if q.PageSize < 1 || q.PageSize > MaxFinancialCommitmentPageSize {
 		return fmt.Errorf("pageSize must be between 1 and %d", MaxFinancialCommitmentPageSize)
 	}
-	if len(q.Cursor) > MaxFinancialCommitmentCursorBytes || !utf8.ValidString(q.Cursor) || strings.TrimSpace(q.Cursor) != q.Cursor || strings.ContainsAny(q.Cursor, "\r\n") {
+	if !validCursor(q.Cursor, MaxFinancialCommitmentCursorBytes) {
 		return fmt.Errorf("cursor must be an opaque finite single-line value")
 	}
 	return nil
@@ -71,7 +71,7 @@ func (p FinancialCommitmentPage) Validate() error {
 	if p.IncompleteReason != "" && p.IncompleteReason != "query_limit" {
 		return fmt.Errorf("unsupported incompleteReason")
 	}
-	if len(p.NextCursor) > MaxFinancialCommitmentCursorBytes || !utf8.ValidString(p.NextCursor) || strings.TrimSpace(p.NextCursor) != p.NextCursor || strings.ContainsAny(p.NextCursor, "\r\n") {
+	if !validCursor(p.NextCursor, MaxFinancialCommitmentCursorBytes) {
 		return fmt.Errorf("nextCursor is invalid")
 	}
 	seenFacts := make(map[string]struct{}, len(p.Facts))
@@ -279,6 +279,18 @@ func validISODate(value string) bool {
 
 func validOptionalISODate(value string) bool { return value == "" || validISODate(value) }
 
+// validISOPeriod reports whether from is a real date and to is either open
+// (empty) or a real date that is not before it.
+func validISOPeriod(from, to string) bool {
+	return validISODate(from) && validOptionalISODate(to) && (to == "" || to >= from)
+}
+
+// validCursor reports whether an opaque paging cursor is finite, single-line,
+// unpadded UTF-8. The empty cursor is valid.
+func validCursor(cursor string, maxBytes int) bool {
+	return len(cursor) <= maxBytes && utf8.ValidString(cursor) && strings.TrimSpace(cursor) == cursor && !strings.ContainsAny(cursor, "\r\n")
+}
+
 func validateUniqueIDs(field string, values []string) error {
 	seen := make(map[string]struct{}, len(values))
 	for i, value := range values {
@@ -312,6 +324,19 @@ func validateCommitmentContactLinks(field string, links []FinancialCommitmentCon
 				return fmt.Errorf("%s[%d].roles contains duplicate role %q", field, i, role)
 			}
 			roles[role] = struct{}{}
+		}
+	}
+	return nil
+}
+
+type namedID struct{ field, value string }
+
+// validateFinancialCommitmentIDs reports the first invalid ID in the order
+// given, so a request with several invalid IDs always fails the same way.
+func validateFinancialCommitmentIDs(ids ...namedID) error {
+	for _, id := range ids {
+		if err := validateFinancialCommitmentID(id.field, id.value); err != nil {
+			return err
 		}
 	}
 	return nil

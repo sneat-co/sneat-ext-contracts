@@ -3,7 +3,6 @@ package contract4debtus
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -30,27 +29,7 @@ func (r SetTransferDueDateRequest) Validate() error {
 			return err
 		}
 	}
-	if r.Title == "" || r.Title != strings.TrimSpace(r.Title) || len(r.Title) > 100 {
-		return fmt.Errorf("%w: title must be trimmed and 1..100 bytes", ErrInvalidRequest)
-	}
-	if r.DueDate != "" {
-		parsed, err := time.Parse("2006-01-02", r.DueDate)
-		if err != nil || parsed.Format("2006-01-02") != r.DueDate {
-			return fmt.Errorf("%w: dueDate must be YYYY-MM-DD", ErrInvalidRequest)
-		}
-	}
-	if r.TodoListID != "" {
-		if err := validateID("todoListID", r.TodoListID); err != nil {
-			return err
-		}
-	}
-	if r.ExpectedRevision > 9_007_199_254_740_991 {
-		return fmt.Errorf("%w: expectedRevision exceeds browser safe integer", ErrInvalidRequest)
-	}
-	if r.ActorUserID == "" {
-		return fmt.Errorf("%w: authenticated actor is required", ErrInvalidRequest)
-	}
-	return nil
+	return validateDueDateCommand(r.Title, r.DueDate, r.TodoListID, r.ExpectedRevision, r.ActorUserID)
 }
 
 type TransferDueDateResult struct {
@@ -71,7 +50,7 @@ type TransferDueDateResult struct {
 }
 
 func (r TransferDueDateResult) Validate() error {
-	if r.ContractVersion != TransferDueDateContractVersion || r.Revision == 0 || r.Revision > 9_007_199_254_740_991 {
+	if r.ContractVersion != TransferDueDateContractVersion || r.Revision == 0 || r.Revision > maxBrowserSafeInteger {
 		return fmt.Errorf("%w: invalid transfer due-date result version or revision", ErrInvalidRequest)
 	}
 	for name, value := range map[string]string{"spaceID": r.SpaceID, "transferID": r.TransferID, "happeningID": r.HappeningID, "updatedBy": r.UpdatedBy} {
@@ -79,34 +58,22 @@ func (r TransferDueDateResult) Validate() error {
 			return err
 		}
 	}
-	if r.Title != "" && (r.Title != strings.TrimSpace(r.Title) || len(r.Title) > 100) {
-		return fmt.Errorf("%w: title must be trimmed and at most 100 bytes", ErrInvalidRequest)
+	if err := validateOptionalTitle(r.Title); err != nil {
+		return err
 	}
 	if r.UpdatedAt.IsZero() {
 		return fmt.Errorf("%w: updatedAt is required", ErrInvalidRequest)
 	}
-	if len(r.Currency) != 3 || strings.ToUpper(r.Currency) != r.Currency {
+	if !isCurrencyCode(r.Currency) {
 		return fmt.Errorf("%w: invalid currency", ErrInvalidRequest)
 	}
 	if _, err := r.OutstandingMinor.MinorUnits(); err != nil {
 		return fmt.Errorf("%w: invalid outstandingMinor", ErrInvalidRequest)
 	}
-	if r.DueDate != "" {
-		parsed, err := time.Parse("2006-01-02", r.DueDate)
-		if err != nil || parsed.Format("2006-01-02") != r.DueDate {
-			return fmt.Errorf("%w: dueDate must be YYYY-MM-DD", ErrInvalidRequest)
-		}
+	if err := validateOptionalDueDate(r.DueDate); err != nil {
+		return err
 	}
-	switch r.State {
-	case SourceObligationDueDateActive:
-		if r.DueDate == "" {
-			return fmt.Errorf("%w: active due-date task requires dueDate", ErrInvalidRequest)
-		}
-	case SourceObligationDueDateCompleted, SourceObligationDueDateCanceled:
-	default:
-		return fmt.Errorf("%w: unsupported due-date task state", ErrInvalidRequest)
-	}
-	return nil
+	return validateDueDateState(r.State, r.DueDate)
 }
 
 type TransferDueDates interface {
@@ -150,7 +117,7 @@ func (r RecordTransferRepaymentRequest) Validate() error {
 			return err
 		}
 	}
-	if len(r.Currency) != 3 || strings.ToUpper(r.Currency) != r.Currency {
+	if !isCurrencyCode(r.Currency) {
 		return fmt.Errorf("%w: currency must be 3 uppercase letters", ErrInvalidRequest)
 	}
 	minor, err := r.AmountMinor.MinorUnits()

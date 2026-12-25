@@ -301,15 +301,19 @@ func (f *referenceSlotReservations) SetContactDeleted(_ context.Context, spaceID
 
 func TestRunSlotReservationsFacadeConformance(t *testing.T) {
 	RunSlotReservationsFacadeConformance(t, func(*testing.T) SlotReservationsConformanceFacade {
-		return &referenceSlotReservations{
-			referenceRecurringFacade: newReferenceRecurringFacade(),
-			referenceReservationStore: &referenceReservationStore{
-				reserved: map[referenceOccurrence][]calendariusmodels.SlotReservation{},
-				deleted:  map[string]bool{},
-			},
-			// Sub-microsecond digits: ExpiresAt is truncated to the stored
-			// precision.
-			now: time.Date(2026, time.October, 1, 9, 0, 0, 123456789, time.UTC),
-		}
+		return newReferenceSlotReservations()
 	})
+}
+
+func newReferenceSlotReservations() *referenceSlotReservations {
+	return &referenceSlotReservations{
+		referenceRecurringFacade: newReferenceRecurringFacade(),
+		referenceReservationStore: &referenceReservationStore{
+			reserved: map[referenceOccurrence][]calendariusmodels.SlotReservation{},
+			deleted:  map[string]bool{},
+		},
+		// Sub-microsecond digits: ExpiresAt is truncated to the stored
+		// precision.
+		now: time.Date(2026, time.October, 1, 9, 0, 0, 123456789, time.UTC),
+	}
 }

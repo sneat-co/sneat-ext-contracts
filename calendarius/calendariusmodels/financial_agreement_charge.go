@@ -79,10 +79,15 @@ type FinancialAgreementChargeFact struct {
 }
 
 func (f FinancialAgreementChargeFact) Validate() error {
-	for name, value := range map[string]string{"ownerSpaceID": f.OwnerSpaceID, "reportingSpaceID": f.ReportingSpaceID, "agreementID": f.AgreementID, "enrollmentID": f.EnrollmentID, "happeningID": f.HappeningID, "chargeID": f.ChargeID} {
-		if err := validateFinancialCommitmentID(name, value); err != nil {
-			return err
-		}
+	if err := validateFinancialCommitmentIDs(
+		namedID{"ownerSpaceID", f.OwnerSpaceID},
+		namedID{"reportingSpaceID", f.ReportingSpaceID},
+		namedID{"agreementID", f.AgreementID},
+		namedID{"enrollmentID", f.EnrollmentID},
+		namedID{"happeningID", f.HappeningID},
+		namedID{"chargeID", f.ChargeID},
+	); err != nil {
+		return err
 	}
 	if f.AgreementRevision < 1 || f.TermsRevision < 1 || f.TermsRevision > f.AgreementRevision || len(f.Title) > 100 || f.ContactAttributions == nil || f.AssetAttributions == nil || f.Diagnostics == nil {
 		return fmt.Errorf("financial agreement charge metadata is invalid")
@@ -184,12 +189,16 @@ type FinancialAgreementCoverageFact struct {
 }
 
 func (f FinancialAgreementCoverageFact) Validate() error {
-	for name, value := range map[string]string{"ownerSpaceID": f.OwnerSpaceID, "reportingSpaceID": f.ReportingSpaceID, "agreementID": f.AgreementID, "enrollmentID": f.EnrollmentID, "happeningID": f.HappeningID} {
-		if err := validateFinancialCommitmentID(name, value); err != nil {
-			return err
-		}
+	if err := validateFinancialCommitmentIDs(
+		namedID{"ownerSpaceID", f.OwnerSpaceID},
+		namedID{"reportingSpaceID", f.ReportingSpaceID},
+		namedID{"agreementID", f.AgreementID},
+		namedID{"enrollmentID", f.EnrollmentID},
+		namedID{"happeningID", f.HappeningID},
+	); err != nil {
+		return err
 	}
-	if f.EnrollmentScope == nil || !f.Verified || !validISODate(f.EffectiveFromISO) || f.EffectiveToISO != "" && (!validISODate(f.EffectiveToISO) || f.EffectiveToISO < f.EffectiveFromISO) {
+	if f.EnrollmentScope == nil || !f.Verified || !validISOPeriod(f.EffectiveFromISO, f.EffectiveToISO) {
 		return fmt.Errorf("financial agreement coverage is invalid")
 	}
 	if err := f.EnrollmentScope.Validate(); err != nil {

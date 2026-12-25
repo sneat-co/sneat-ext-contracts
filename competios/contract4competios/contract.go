@@ -8,10 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -183,11 +183,7 @@ const rawTransportDigestDomain = "competios.raw-transport-body.v1"
 const providerConfigurationDigestDomain = "competios.provider-configuration.v1"
 
 func DigestExecutionRequestPayload(payload ExecutionRequestPayload) (PayloadDigest, error) {
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	return digestParts(executionRequestDigestDomain, encoded), nil
+	return digestJSON(executionRequestDigestDomain, payload)
 }
 
 // DigestRawTransportBody binds the exact versioned content type and exact raw
@@ -433,11 +429,7 @@ func (e ExecutionEvent) Payload() ExecutionEventPayload {
 }
 
 func DigestExecutionEventPayload(payload ExecutionEventPayload) (PayloadDigest, error) {
-	encoded, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	return digestParts(executionEventDigestDomain, encoded), nil
+	return digestJSON(executionEventDigestDomain, payload)
 }
 
 type EventAcknowledgementStatus string
@@ -588,23 +580,19 @@ func ValidateExecutionEventForExecution(event ExecutionEvent, request ExecutionR
 
 	var entries []EntryID
 	var artifactDigests []ArtifactDigest
-	switch request.Profile.Kind {
-	case ExecutionProfileProviderExecuted:
-		entries = make([]EntryID, len(request.Profile.ProviderExecuted.Slots))
-		artifactDigests = make([]ArtifactDigest, len(request.Profile.ProviderExecuted.Slots))
-		for index, slot := range request.Profile.ProviderExecuted.Slots {
-			entries[index] = slot.EntryID
-			artifactDigests[index] = slot.Participant.ArtifactDigest
+	// The validated request carries exactly one of the two profiles.
+	providerExecuted := request.Profile.ProviderExecuted
+	if providerExecuted != nil {
+		for _, slot := range providerExecuted.Slots {
+			entries = append(entries, slot.EntryID)
+			artifactDigests = append(artifactDigests, slot.Participant.ArtifactDigest)
 		}
-	case ExecutionProfileParticipantScheduled:
-		entries = make([]EntryID, len(request.Profile.ParticipantScheduled.Slots))
-		for index, slot := range request.Profile.ParticipantScheduled.Slots {
-			entries[index] = slot.EntryID
+	} else {
+		for _, slot := range request.Profile.ParticipantScheduled.Slots {
+			entries = append(entries, slot.EntryID)
 		}
-	default:
-		return ErrInvalidExecution
 	}
-	if event.Result == nil || len(event.Result.Placements) != len(entries) {
+	if len(event.Result.Placements) != len(entries) {
 		return ErrInvalidExecution
 	}
 	for _, placement := range event.Result.Placements {
@@ -612,20 +600,12 @@ func ValidateExecutionEventForExecution(event ExecutionEvent, request ExecutionR
 			return ErrInvalidExecution
 		}
 	}
-	if artifactDigests != nil {
-		if event.Result.Evidence.ProfileKind != ExecutionProfileProviderExecuted || event.Result.Evidence.ProviderExecuted == nil || event.Result.Evidence.ParticipantScheduled != nil || event.Result.Evidence.ProviderExecuted.ProviderConfigurationDigest != DigestProviderConfiguration(request.Profile.ProviderExecuted.Configuration) {
-			return ErrInvalidExecution
-		}
-		actual := event.Result.Evidence.ProviderExecuted.ParticipantArtifactDigests
-		if len(actual) != len(artifactDigests) {
-			return ErrInvalidExecution
-		}
-		for index := range artifactDigests {
-			if actual[index] != artifactDigests[index] {
-				return ErrInvalidExecution
-			}
-		}
-	} else if event.Result.Evidence.ProfileKind != ExecutionProfileParticipantScheduled || event.Result.Evidence.ProviderExecuted != nil || event.Result.Evidence.ParticipantScheduled == nil {
+	// The validated event carries the evidence of its profile kind only.
+	evidence := event.Result.Evidence
+	if evidence.ProfileKind != request.Profile.Kind {
+		return ErrInvalidExecution
+	}
+	if providerExecuted != nil && (evidence.ProviderExecuted.ProviderConfigurationDigest != DigestProviderConfiguration(providerExecuted.Configuration) || !slices.Equal(evidence.ProviderExecuted.ParticipantArtifactDigests, artifactDigests)) {
 		return ErrInvalidExecution
 	}
 	return nil
@@ -651,13 +631,17 @@ func validateCompletionEvidence(value CompletionEvidence, placementCount int) er
 	default:
 		return ErrInvalidExecution
 	}
-	switch value.Replay.State {
+	return validateTerminalReplay(value.Replay)
+}
+
+func validateTerminalReplay(value TerminalReplay) error {
+	switch value.State {
 	case ReplayAvailable:
-		if !validTypedReference(string(value.Replay.Reference), "replay:") {
+		if !validTypedReference(string(value.Reference), "replay:") {
 			return ErrInvalidExecution
 		}
 	case ReplayProcessing, ReplayUnavailable:
-		if value.Replay.Reference != "" {
+		if value.Reference != "" {
 			return ErrInvalidExecution
 		}
 	default:
@@ -679,19 +663,7 @@ func validateFailureEvidence(value *FailureEvidence) error {
 	if value.Replay == nil {
 		return nil
 	}
-	switch value.Replay.State {
-	case ReplayAvailable:
-		if !validTypedReference(string(value.Replay.Reference), "replay:") {
-			return ErrInvalidExecution
-		}
-	case ReplayProcessing, ReplayUnavailable:
-		if value.Replay.Reference != "" {
-			return ErrInvalidExecution
-		}
-	default:
-		return ErrInvalidExecution
-	}
-	return nil
+	return validateTerminalReplay(*value.Replay)
 }
 
 func validTypedReference(value, prefix string) bool {

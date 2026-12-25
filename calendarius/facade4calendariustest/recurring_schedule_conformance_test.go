@@ -247,6 +247,9 @@ func (f *referenceRecurringFacade) SetExtensionData(_ context.Context, spaceID, 
 
 func (f *referenceRecurringFacade) ExpandOccurrences(_ context.Context, _, happeningID, _ string, from, to time.Time) ([]calendariusmodels.Occurrence, error) {
 	h := f.happenings[happeningID]
+	if h == nil {
+		return nil, facade4calendarius.ErrRecurringHappeningNotFound
+	}
 	var result []calendariusmodels.Occurrence
 	for day := from.AddDate(0, 0, -32); day.Before(to.AddDate(0, 0, 32)); day = day.AddDate(0, 0, 1) {
 		for i, slot := range h.request.Slots {

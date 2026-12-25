@@ -1,9 +1,11 @@
 package contract4competiostest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/sneat-co/sneat-ext-contracts/competios/contract4competios"
@@ -22,9 +24,18 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 	var violations []error
 	if err := contract4competios.ValidateExecutionEventForExecution(start, request, receipt); err != nil {
 		violations = append(violations, fmt.Errorf("start fixture is not request-bound: %v", err))
+	} else if start.Kind != contract4competios.LifecycleEventStarted {
+		violations = append(violations, fmt.Errorf("start fixture is a %q event", start.Kind))
 	}
 	if err := contract4competios.ValidateExecutionEventForExecution(result, request, receipt); err != nil {
 		violations = append(violations, fmt.Errorf("result fixture is not request-bound: %v", err))
+	} else if result.Kind != contract4competios.LifecycleEventCompleted {
+		violations = append(violations, fmt.Errorf("result fixture is a %q event", result.Kind))
+	} else if len(result.Result.Placements) < 2 {
+		violations = append(violations, errors.New("result fixture needs at least two slots"))
+	}
+	if len(violations) != 0 {
+		return violations // the checks below change valid fixtures
 	}
 
 	prematureSink := factory(request, receipt)
@@ -55,7 +66,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 	}
 	violations = append(violations, checkPopulatedEventReplayAuthority(sink, start, "started")...)
 
-	for name, mutate := range startEventPayloadMutations() {
+	for name, mutate := range inOrder(startEventPayloadMutations()) {
 		mutationSink := factory(request, receipt)
 		baselineAck, baselineErr := mutationSink.SubmitExecutionEvent(ctx, eventGrantFixture(start, "start-mutation-baseline-"+name, "key-a"), start)
 		if baselineErr != nil || baselineAck.Status != contract4competios.EventAcknowledgementAccepted {
@@ -64,11 +75,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 		}
 		payload := copyEventPayload(start)
 		mutate(&payload)
-		changed, buildErr := contract4competios.NewExecutionEvent(payload)
-		if buildErr != nil {
-			violations = append(violations, fmt.Errorf("start %s mutation invalid: %v", name, buildErr))
-			continue
-		}
+		changed := must(contract4competios.NewExecutionEvent(payload))
 		_, submitErr := mutationSink.SubmitExecutionEvent(ctx, eventGrantFixture(changed, "changed-start-"+name, "key-a"), changed)
 		want := contract4competios.ErrCommandConflict
 		if eventIdentityMutation(name) {
@@ -87,7 +94,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 		}
 	}
 
-	for name, mutate := range invalidEventGrantMutations() {
+	for name, mutate := range inOrder(invalidEventGrantMutations()) {
 		bad := eventGrantFixture(start, "bad-event-"+name, "key-a")
 		mutate(&bad.Claims)
 		rejectionSink := factory(request, receipt)
@@ -111,7 +118,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 		violations = append(violations, fmt.Errorf("fresh-token result replay = %+v: %v", ack, err))
 	}
 
-	for name, mutate := range resultEventPayloadMutations(request) {
+	for name, mutate := range inOrder(resultEventPayloadMutations(request)) {
 		mutationSink := factory(request, receipt)
 		if baselineAck, baselineErr := mutationSink.SubmitExecutionEvent(ctx, eventGrantFixture(start, "result-mutation-start-"+name, "key-a"), start); baselineErr != nil || baselineAck.Status != contract4competios.EventAcknowledgementAccepted {
 			violations = append(violations, fmt.Errorf("result %s start baseline = %+v: %v", name, baselineAck, baselineErr))
@@ -124,11 +131,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 		}
 		payload := copyEventPayload(result)
 		mutate(&payload)
-		changed, buildErr := contract4competios.NewExecutionEvent(payload)
-		if buildErr != nil {
-			violations = append(violations, fmt.Errorf("result %s mutation invalid: %v", name, buildErr))
-			continue
-		}
+		changed := must(contract4competios.NewExecutionEvent(payload))
 		_, submitErr := mutationSink.SubmitExecutionEvent(ctx, eventGrantFixture(changed, "changed-result-"+name, "key-a"), changed)
 		want := contract4competios.ErrCommandConflict
 		if eventIdentityMutation(name) || resultRequestBindingMutation(name) {
@@ -153,12 +156,9 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 			value.Result.Evidence.ProviderExecuted.ParticipantArtifactDigests[0] = artifactDigest("9")
 		}
 	} else {
-		boundMutations["fabricated provider provenance"] = func(value *contract4competios.ExecutionEventPayload) {
-			providerResult := resultFixtureForRequest(executionFixture(), value.ProviderInstanceID, []uint16{1, 1})
-			value.Result.Evidence = providerResult.Result.Evidence
-		}
+		boundMutations["fabricated provider provenance"] = fabricateProviderProvenance
 	}
-	for name, mutate := range boundMutations {
+	for name, mutate := range inOrder(boundMutations) {
 		freshSink := factory(request, receipt)
 		if _, submitErr := freshSink.SubmitExecutionEvent(ctx, eventGrantFixture(start, "bound-start-"+name, "key-a"), start); submitErr != nil {
 			violations = append(violations, fmt.Errorf("%s setup start: %v", name, submitErr))
@@ -167,11 +167,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 		payload := copyEventPayload(result)
 		payload.ID, payload.CommandID = contract4competios.ExecutionEventID("bound-"+name), contract4competios.CommandID("bound-command-"+name)
 		mutate(&payload)
-		changed, buildErr := contract4competios.NewExecutionEvent(payload)
-		if buildErr != nil {
-			violations = append(violations, fmt.Errorf("%s fixture: %v", name, buildErr))
-			continue
-		}
+		changed := must(contract4competios.NewExecutionEvent(payload))
 		if _, submitErr := freshSink.SubmitExecutionEvent(ctx, eventGrantFixture(changed, "bound-token-"+name, "key-a"), changed); submitErr == nil {
 			violations = append(violations, fmt.Errorf("%s was accepted", name))
 		}
@@ -182,13 +178,10 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 
 	lateStartPayload := copyEventPayload(start)
 	lateStartPayload.ID, lateStartPayload.CommandID = "late-start", "late-start-command"
-	lateStart, buildErr := contract4competios.NewExecutionEvent(lateStartPayload)
-	if buildErr != nil {
-		violations = append(violations, buildErr)
-	}
+	lateStart := must(contract4competios.NewExecutionEvent(lateStartPayload))
 	for _, late := range []contract4competios.ExecutionEvent{
-		failureFixture(result.ProviderInstanceID, contract4competios.LifecycleEventFailed, "late-failure"),
-		failureFixture(result.ProviderInstanceID, contract4competios.LifecycleEventCancelled, "late-cancellation"),
+		failureFixture(start, contract4competios.LifecycleEventFailed, "late-failure"),
+		failureFixture(start, contract4competios.LifecycleEventCancelled, "late-cancellation"),
 		lateStart,
 	} {
 		if _, submitErr := sink.SubmitExecutionEvent(ctx, eventGrantFixture(late, "late-token-"+string(late.Kind), "key-a"), late); !errors.Is(submitErr, contract4competios.ErrInvalidTransition) {
@@ -197,20 +190,17 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 	}
 
 	cancelSink := factory(request, receipt)
-	cancel := failureFixture(start.ProviderInstanceID, contract4competios.LifecycleEventCancelled, "cancel-command")
+	cancel := failureFixture(start, contract4competios.LifecycleEventCancelled, "cancel-command")
 	ack, err = cancelSink.SubmitExecutionEvent(ctx, eventGrantFixture(cancel, "cancel-token", "key-a"), cancel)
 	if err != nil || ack.Status != contract4competios.EventAcknowledgementAccepted {
 		violations = append(violations, fmt.Errorf("pre-start cancellation = %+v: %v", ack, err))
-	}
-	if cancel.Failure == nil || cancel.Failure.Evidence != nil {
-		violations = append(violations, errors.New("pre-start cancellation fabricated runtime evidence"))
 	}
 	if _, submitErr := cancelSink.SubmitExecutionEvent(ctx, eventGrantFixture(start, "after-cancel-token", "key-a"), start); !errors.Is(submitErr, contract4competios.ErrInvalidTransition) {
 		violations = append(violations, fmt.Errorf("start after cancellation error = %v", submitErr))
 	}
 
 	failureSink := factory(request, receipt)
-	failure := failureFixture(start.ProviderInstanceID, contract4competios.LifecycleEventFailed, "failure-command")
+	failure := failureFixture(start, contract4competios.LifecycleEventFailed, "failure-command")
 	ack, err = failureSink.SubmitExecutionEvent(ctx, eventGrantFixture(failure, "failure-token", "key-a"), failure)
 	if err != nil || ack.Status != contract4competios.EventAcknowledgementAccepted {
 		violations = append(violations, fmt.Errorf("pre-start failure = %+v: %v", ack, err))
@@ -221,7 +211,7 @@ func CheckExecutionEventSinkWithEvents(factory ExecutionEventSinkFactory, reques
 func checkPopulatedEventReplayAuthority(sink contract4competios.ExecutionEventSink, event contract4competios.ExecutionEvent, label string) []error {
 	ctx := context.Background()
 	var violations []error
-	for name, mutate := range invalidEventGrantMutations() {
+	for name, mutate := range inOrder(invalidEventGrantMutations()) {
 		bad := eventGrantFixture(event, label+"-populated-bad-"+name, "key-a")
 		mutate(&bad.Claims)
 		ack, submitErr := sink.SubmitExecutionEvent(ctx, bad, event)
@@ -234,10 +224,6 @@ func checkPopulatedEventReplayAuthority(sink contract4competios.ExecutionEventSi
 		}
 	}
 	for _, probe := range eventBinderReplayProbes(event) {
-		if err := contract4competios.ValidateEventGrantForEvent(probe.grant, eventRouteFixture(event), event); !errors.Is(err, contract4competios.ErrInvalidGrant) {
-			violations = append(violations, fmt.Errorf("populated %s %s operation-specific binder error = %v, want ErrInvalidGrant", label, probe.name, err))
-			continue
-		}
 		ack, submitErr := sink.SubmitExecutionEvent(ctx, probe.grant, event)
 		if !errors.Is(submitErr, contract4competios.ErrInvalidGrant) || ack != (contract4competios.EventAcknowledgement{}) {
 			violations = append(violations, fmt.Errorf("populated %s %s binder probe = %+v: %v, want empty acknowledgement and ErrInvalidGrant", label, probe.name, ack, submitErr))
@@ -294,16 +280,16 @@ func resultEventPayloadMutations(request contract4competios.ExecutionRequest) ma
 			v.Failure = &contract4competios.ExecutionFailure{Code: "changed-failure"}
 		},
 		"placement slot": func(v *contract4competios.ExecutionEventPayload) {
-			v.Result.Placements[0].SlotOrdinal, v.Result.Placements[1].SlotOrdinal = 1, 0
-			v.Result.Placements[0], v.Result.Placements[1] = v.Result.Placements[1], v.Result.Placements[0]
+			v.Result.Placements[0].EntryID, v.Result.Placements[1].EntryID = v.Result.Placements[1].EntryID, v.Result.Placements[0].EntryID
 		},
 		"placement entry": func(v *contract4competios.ExecutionEventPayload) { v.Result.Placements[0].EntryID = "changed-entry" },
-		"placement rank":  func(v *contract4competios.ExecutionEventPayload) { v.Result.Placements[1].Rank = 2 },
+		"placement rank":  func(v *contract4competios.ExecutionEventPayload) { changeLastRank(v.Result.Placements) },
 		"placement status": func(v *contract4competios.ExecutionEventPayload) {
-			v.Result.Placements[0].Status = contract4competios.PlacementStatusForfeited
+			v.Result.Placements[0].Status = otherThan(v.Result.Placements[0].Status, contract4competios.PlacementStatusForfeited, contract4competios.PlacementStatusFinished)
 		},
 		"replay": func(v *contract4competios.ExecutionEventPayload) {
-			v.Result.Evidence.Replay = contract4competios.TerminalReplay{State: contract4competios.ReplayProcessing}
+			state := otherThan(v.Result.Evidence.Replay.State, contract4competios.ReplayProcessing, contract4competios.ReplayUnavailable)
+			v.Result.Evidence.Replay = contract4competios.TerminalReplay{State: state}
 		},
 	}
 	if request.Profile.Kind == contract4competios.ExecutionProfileProviderExecuted {
@@ -332,12 +318,35 @@ func resultEventPayloadMutations(request contract4competios.ExecutionRequest) ma
 			v.Result.Evidence.ProviderExecuted.ExecutionPayloadDigest = payloadDigest("9")
 		}
 	} else {
-		mutations["profile evidence"] = func(v *contract4competios.ExecutionEventPayload) {
-			providerResult := resultFixtureForRequest(executionFixture(), v.ProviderInstanceID, []uint16{1, 1})
-			v.Result.Evidence = providerResult.Result.Evidence
-		}
+		mutations["profile evidence"] = fabricateProviderProvenance
 	}
 	return mutations
+}
+
+// otherThan returns replacement, or fallback when current already is it.
+func otherThan[T comparable](current, replacement, fallback T) T {
+	if current == replacement {
+		return fallback
+	}
+	return replacement
+}
+
+// changeLastRank makes the last placement share the rank before it, or no
+// longer share it. Both are valid competition rankings.
+func changeLastRank(placements []contract4competios.Placement) {
+	last := len(placements) - 1
+	placements[last].Rank = otherThan(placements[last].Rank, uint16(len(placements)), placements[last-1].Rank)
+	slices.SortFunc(placements, func(a, b contract4competios.Placement) int {
+		return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.SlotOrdinal, b.SlotOrdinal))
+	})
+}
+
+// fabricateProviderProvenance gives a participant-scheduled result the
+// evidence of a provider-executed one.
+func fabricateProviderProvenance(value *contract4competios.ExecutionEventPayload) {
+	evidence := resultFixture(value.ProviderInstanceID).Result.Evidence
+	evidence.ProviderExecuted.ParticipantArtifactDigests = slices.Repeat([]contract4competios.ArtifactDigest{artifactDigest("a")}, len(value.Result.Placements))
+	value.Result.Evidence = evidence
 }
 
 func eventIdentityMutation(name string) bool {

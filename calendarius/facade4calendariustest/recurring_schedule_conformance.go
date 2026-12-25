@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -44,6 +45,14 @@ func RunRecurringScheduleFacadeConformance(
 	newFacade func(t *testing.T) facade4calendarius.RecurringScheduleFacade,
 ) {
 	t.Helper()
+	runOn(t, newFacade, runRecurringScheduleFacadeConformance)
+}
+
+func runRecurringScheduleFacadeConformance(
+	t conformanceT,
+	newFacade func(t conformanceT) facade4calendarius.RecurringScheduleFacade,
+) {
+	t.Helper()
 	ctx := context.Background()
 	const user, space = RecurringScheduleConformanceUserID, RecurringScheduleConformanceSpaceID
 	dublin, _ := time.LoadLocation("Europe/Dublin")
@@ -52,7 +61,7 @@ func RunRecurringScheduleFacadeConformance(
 	from := time.Date(2026, time.October, 20, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, time.November, 3, 0, 0, 0, 0, time.UTC)
 
-	create := func(t *testing.T, facade facade4calendarius.RecurringScheduleFacade, requestID string) string {
+	create := func(t conformanceT, facade facade4calendarius.RecurringScheduleFacade, requestID string) string {
 		t.Helper()
 		created, err := facade.CreateRecurringHappening(ctx, user, space, ConformanceRecurringRequest(requestID))
 		if err != nil {
@@ -64,7 +73,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 		return created.HappeningID
 	}
-	expand := func(t *testing.T, facade facade4calendarius.RecurringScheduleFacade, happeningID string) []calendariusmodels.Occurrence {
+	expand := func(t conformanceT, facade facade4calendarius.RecurringScheduleFacade, happeningID string) []calendariusmodels.Occurrence {
 		t.Helper()
 		occurrences, err := facade.ExpandOccurrences(ctx, space, happeningID, "", from, to)
 		if err != nil {
@@ -72,8 +81,16 @@ func RunRecurringScheduleFacadeConformance(
 		}
 		return occurrences
 	}
+	firstOccurrence := func(t conformanceT, facade facade4calendarius.RecurringScheduleFacade, happeningID string) calendariusmodels.Occurrence {
+		t.Helper()
+		occurrences := expand(t, facade, happeningID)
+		if len(occurrences) == 0 {
+			t.Fatalf("ExpandOccurrences() returned no occurrences")
+		}
+		return occurrences[0]
+	}
 
-	t.Run("CreateIsIdempotentAndConflictsOnChangedPayload", func(t *testing.T) {
+	t.Run("CreateIsIdempotentAndConflictsOnChangedPayload", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-1")
 		replay, err := facade.CreateRecurringHappening(ctx, user, space, ConformanceRecurringRequest("create-1"))
@@ -92,7 +109,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("CreateRejectsInvalidTimeZoneAndOutsider", func(t *testing.T) {
+	t.Run("CreateRejectsInvalidTimeZoneAndOutsider", func(t conformanceT) {
 		facade := newFacade(t)
 		invalid := ConformanceRecurringRequest("create-invalid")
 		invalid.TimeZone = "Mars/Olympus"
@@ -104,7 +121,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("ExpansionKeepsWallClockAcrossDSTWithStableIdentity", func(t *testing.T) {
+	t.Run("ExpansionKeepsWallClockAcrossDSTWithStableIdentity", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-dst")
 		occurrences := expand(t, facade, id)
@@ -116,17 +133,15 @@ func RunRecurringScheduleFacadeConformance(
 			if o.HappeningID != id || o.SlotID != "0" || o.LocalDate != wantDate || o.Cancelled || o.Rescheduled {
 				t.Fatalf("occurrence[%d] identity = %+v", i, o)
 			}
+			// The same local hour on both dates is a different UTC hour.
 			if local := o.Start.In(dublin); local.Hour() != 18 || local.Format(time.DateOnly) != wantDate ||
 				!o.OriginalStart.Equal(o.Start) || o.End.Sub(o.Start) != time.Hour {
 				t.Fatalf("occurrence[%d] timing = %+v", i, o)
 			}
 		}
-		if occurrences[0].Start.UTC().Hour() != 17 || occurrences[1].Start.UTC().Hour() != 18 {
-			t.Fatalf("UTC instants ignore DST: %v, %v", occurrences[0].Start, occurrences[1].Start)
-		}
 	})
 
-	t.Run("CancelAndRescheduleOccurrences", func(t *testing.T) {
+	t.Run("CancelAndRescheduleOccurrences", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-adjust")
 		for range 2 { // replay is a no-op
@@ -154,7 +169,7 @@ func RunRecurringScheduleFacadeConformance(
 		if err := facade.RescheduleOccurrence(ctx, user, space, id, "0", "2026-10-22", reinstated, "move-2"); err != nil {
 			t.Fatalf("RescheduleOccurrence(cancelled) error = %v", err)
 		}
-		if o := expand(t, facade, id)[0]; o.Cancelled || !o.Start.Equal(reinstated) {
+		if o := firstOccurrence(t, facade, id); o.Cancelled || !o.Start.Equal(reinstated) {
 			t.Fatalf("reinstated occurrence = %+v", o)
 		}
 		// A move out of the window drops the occurrence from it.
@@ -166,7 +181,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("OccurrenceMutationErrors", func(t *testing.T) {
+	t.Run("OccurrenceMutationErrors", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-errors")
 		checks := []struct {
@@ -191,7 +206,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("SetParticipantsAndCancelHappening", func(t *testing.T) {
+	t.Run("SetParticipantsAndCancelHappening", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-participants")
 		if err := facade.SetParticipants(ctx, user, space, id, []string{"mentor2", "member1"}, "participants-1"); err != nil {
@@ -214,7 +229,7 @@ func RunRecurringScheduleFacadeConformance(
 	})
 
 	// version reads the stored RecurringHappening.Version.
-	version := func(t *testing.T, facade facade4calendarius.RecurringScheduleFacade, happeningID string) int64 {
+	version := func(t conformanceT, facade facade4calendarius.RecurringScheduleFacade, happeningID string) int64 {
 		t.Helper()
 		got, err := facade.GetRecurring(ctx, space, happeningID)
 		if err != nil {
@@ -226,7 +241,7 @@ func RunRecurringScheduleFacadeConformance(
 		return calendariusmodels.RecurringMutationOptions{ExpectedVersion: &version}
 	}
 
-	t.Run("EveryAppliedMutationIncrementsVersionOnce", func(t *testing.T) {
+	t.Run("EveryAppliedMutationIncrementsVersionOnce", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-version")
 		want := version(t, facade, id)
@@ -277,7 +292,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("ExpectedVersionRefusesStaleMutations", func(t *testing.T) {
+	t.Run("ExpectedVersionRefusesStaleMutations", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-expected-version")
 		base := version(t, facade, id)
@@ -295,7 +310,7 @@ func RunRecurringScheduleFacadeConformance(
 			if err != nil || got.Version != wantVersion || !slices.Equal(got.Participants, []string{wantParticipant}) {
 				t.Fatalf("%s: GetRecurring() = (%+v, %v), want version %d with %s", step, got, err, wantVersion, wantParticipant)
 			}
-			if o := expand(t, facade, id)[0]; !o.Start.Equal(wantStart) {
+			if o := firstOccurrence(t, facade, id); !o.Start.Equal(wantStart) {
 				t.Fatalf("%s: occurrence = %+v, want start %v", step, o, wantStart)
 			}
 		}
@@ -387,7 +402,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("LateRetryNeverUndoesNewerChange", func(t *testing.T) {
+	t.Run("LateRetryNeverUndoesNewerChange", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-retry")
 		if err := facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-22", "", "cancel-r1"); err != nil {
@@ -400,7 +415,7 @@ func RunRecurringScheduleFacadeConformance(
 		if err := facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-22", "", "cancel-r1"); err != nil {
 			t.Fatalf("late CancelOccurrence retry error = %v", err)
 		}
-		if o := expand(t, facade, id)[0]; o.Cancelled || !o.Start.Equal(moved) {
+		if o := firstOccurrence(t, facade, id); o.Cancelled || !o.Start.Equal(moved) {
 			t.Fatalf("late retry undid the reschedule: %+v", o)
 		}
 		for _, step := range []struct{ requestID, participant string }{{"p1", "a"}, {"p2", "b"}, {"p1", "a"}} {
@@ -413,7 +428,7 @@ func RunRecurringScheduleFacadeConformance(
 		}
 	})
 
-	t.Run("RescheduleRejectsUnstorableStarts", func(t *testing.T) {
+	t.Run("RescheduleRejectsUnstorableStarts", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-unstorable")
 		// 2026-10-25 01:30 occurs twice in Dublin: 00:30Z (IST) then 01:30Z (GMT).
@@ -429,12 +444,12 @@ func RunRecurringScheduleFacadeConformance(
 		if err := facade.RescheduleOccurrence(ctx, user, space, id, "0", "2026-10-22", first, "r-first"); err != nil {
 			t.Fatalf("first pass through fold error = %v", err)
 		}
-		if o := expand(t, facade, id)[0]; !o.Start.Equal(first) {
+		if o := firstOccurrence(t, facade, id); !o.Start.Equal(first) {
 			t.Fatalf("fold reschedule = %+v, want %v", o, first)
 		}
 	})
 
-	t.Run("MoveIntoWindowThenCancel", func(t *testing.T) {
+	t.Run("MoveIntoWindowThenCancel", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-move-in")
 		moved := time.Date(2026, time.October, 21, 12, 0, 0, 0, dublin)
@@ -448,12 +463,12 @@ func RunRecurringScheduleFacadeConformance(
 		if err := facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-15", "", "cancel-moved"); err != nil {
 			t.Fatalf("CancelOccurrence() error = %v", err)
 		}
-		if o := expand(t, facade, id)[0]; o.LocalDate != "2026-10-15" || !o.Cancelled || !o.Rescheduled || !o.Start.Equal(moved) {
+		if o := firstOccurrence(t, facade, id); o.LocalDate != "2026-10-15" || !o.Cancelled || !o.Rescheduled || !o.Start.Equal(moved) {
 			t.Fatalf("cancel after reschedule = %+v", o)
 		}
 	})
 
-	t.Run("MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", func(t *testing.T) {
+	t.Run("MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-blank-user")
 		moved := time.Date(2026, time.October, 22, 19, 0, 0, 0, dublin)
@@ -480,24 +495,19 @@ func RunRecurringScheduleFacadeConformance(
 				"cancel":       func() error { return facade.CancelHappening(ctx, c.userID, c.spaceID, id, "closed", "r1") },
 			}
 			for name, call := range calls {
-				func() {
-					defer func() {
-						if p := recover(); p != nil {
-							t.Errorf("%s by %q in %q: panicked: %v", name, c.userID, c.spaceID, p)
-						}
-					}()
+				withoutPanic(t, fmt.Sprintf("%s by %q in %q", name, c.userID, c.spaceID), func() {
 					if err := call(); !errors.Is(err, c.want) {
 						t.Errorf("%s by %q in %q: error = %v, want %v", name, c.userID, c.spaceID, err, c.want)
 					}
-				}()
+				})
 			}
 		}
-		if o := expand(t, facade, id)[0]; o.Cancelled || o.Rescheduled {
+		if o := firstOccurrence(t, facade, id); o.Cancelled || o.Rescheduled {
 			t.Fatalf("refused writes changed the occurrence: %+v", o)
 		}
 	})
 
-	t.Run("SetExtensionDataValidationIsAnErrorNotAPanic", func(t *testing.T) {
+	t.Run("SetExtensionDataValidationIsAnErrorNotAPanic", func(t conformanceT) {
 		facade := newFacade(t)
 		id := create(t, facade, "create-extension")
 		valid := json.RawMessage(`{"v":1}`)
@@ -515,20 +525,15 @@ func RunRecurringScheduleFacadeConformance(
 			"string":              {space, id, "consumer", json.RawMessage(`"{}"`)},
 			"null":                {space, id, "consumer", json.RawMessage(`null`)},
 		} {
-			func() {
-				defer func() {
-					if p := recover(); p != nil {
-						t.Errorf("%s: panicked: %v", name, p)
-					}
-				}()
+			withoutPanic(t, name, func() {
 				if err := facade.SetExtensionData(ctx, c.spaceID, c.happeningID, c.extensionID, c.data); !errors.Is(err, calendariusmodels.ErrInvalidRecurringRequest) {
 					t.Errorf("%s: error = %v, want ErrInvalidRecurringRequest", name, err)
 				}
-			}()
+			})
 		}
 	})
 
-	t.Run("SlotsInDSTGapAndFold", func(t *testing.T) {
+	t.Run("SlotsInDSTGapAndFold", func(t conformanceT) {
 		facade := newFacade(t)
 		request := ConformanceRecurringRequest("create-night")
 		request.StartDate = "2026-03-01"

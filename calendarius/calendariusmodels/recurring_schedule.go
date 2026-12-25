@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -181,11 +182,11 @@ func (v CreateRecurringHappeningRequest) Validate() error {
 	if err := ValidateRecurringParticipants(v.Participants); err != nil {
 		return err
 	}
-	for extensionID, data := range v.Extensions {
+	for _, extensionID := range slices.Sorted(maps.Keys(v.Extensions)) {
 		if strings.TrimSpace(extensionID) == "" {
 			return invalidRecurring("extensions has an empty extension ID")
 		}
-		if err := ValidateRecurringExtensionData(data); err != nil {
+		if err := ValidateRecurringExtensionData(v.Extensions[extensionID]); err != nil {
 			return invalidRecurring("extensions[%s]: %v", extensionID, err)
 		}
 	}

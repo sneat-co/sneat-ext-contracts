@@ -352,23 +352,8 @@ func (v EventHappening) Validate() error {
 	if err := validateEventHappeningLinkID("id", v.ID); err != nil {
 		return err
 	}
-	switch v.Type {
-	case EventHappeningTypeSingle:
-		if v.Recurrence != nil {
-			return fmt.Errorf("single Happening must not have recurrence")
-		}
-	case EventHappeningTypeRecurring:
-		if v.Recurrence == nil {
-			return fmt.Errorf("recurring Happening requires recurrence")
-		}
-		if err := v.Recurrence.Validate(); err != nil {
-			return err
-		}
-		if v.Date != "" || v.Time != "" || v.UTCOffset != "" || v.EndDate != "" || v.EndTime != "" || v.EndUTCOffset != "" || v.DurationMinutes != 0 {
-			return fmt.Errorf("recurring Happening must use Calendarius recurrence instead of a concrete single-event schedule")
-		}
-	default:
-		return fmt.Errorf("unknown happening type %q", v.Type)
+	if err := validateEventHappeningTiming(v.Type, v.Recurrence, v.Spec()); err != nil {
+		return err
 	}
 	if v.Kind != EventHappeningKindEvent {
 		return fmt.Errorf("kind must be %q, got %q", EventHappeningKindEvent, v.Kind)
@@ -398,6 +383,30 @@ func (v EventHappening) Validate() error {
 		return err
 	}
 	return v.Spec().Validate()
+}
+
+// validateEventHappeningTiming checks that a type carries the timing it needs:
+// a recurrence for recurring Happenings, a concrete schedule only for single.
+func validateEventHappeningTiming(happeningType EventHappeningType, recurrence *EventHappeningRecurrence, spec EventHappeningSpec) error {
+	switch happeningType {
+	case EventHappeningTypeSingle:
+		if recurrence != nil {
+			return fmt.Errorf("single Happening must not have recurrence")
+		}
+	case EventHappeningTypeRecurring:
+		if recurrence == nil {
+			return fmt.Errorf("recurring Happening requires recurrence")
+		}
+		if err := recurrence.Validate(); err != nil {
+			return err
+		}
+		if spec.Date != "" || spec.Time != "" || spec.UTCOffset != "" || spec.EndDate != "" || spec.EndTime != "" || spec.EndUTCOffset != "" || spec.DurationMinutes != 0 {
+			return fmt.Errorf("recurring Happening must use Calendarius recurrence instead of a concrete single-event schedule")
+		}
+	default:
+		return fmt.Errorf("unknown happening type %q", happeningType)
+	}
+	return nil
 }
 
 // EventHappeningStatus is the canonical Calendarius lifecycle projected
@@ -541,23 +550,8 @@ func (v CreateEventHappeningRequest) Validate() error {
 	if err := v.Spec.Validate(); err != nil {
 		return err
 	}
-	switch v.EffectiveType() {
-	case EventHappeningTypeSingle:
-		if v.Recurrence != nil {
-			return fmt.Errorf("single Happening must not have recurrence")
-		}
-	case EventHappeningTypeRecurring:
-		if v.Recurrence == nil {
-			return fmt.Errorf("recurring Happening requires recurrence")
-		}
-		if err := v.Recurrence.Validate(); err != nil {
-			return err
-		}
-		if v.Spec.Date != "" || v.Spec.Time != "" || v.Spec.UTCOffset != "" || v.Spec.EndDate != "" || v.Spec.EndTime != "" || v.Spec.EndUTCOffset != "" || v.Spec.DurationMinutes != 0 {
-			return fmt.Errorf("recurring Happening must use Calendarius recurrence instead of a concrete single-event schedule")
-		}
-	default:
-		return fmt.Errorf("unknown happening type %q", v.Type)
+	if err := validateEventHappeningTiming(v.EffectiveType(), v.Recurrence, v.Spec); err != nil {
+		return err
 	}
 	if v.ParentHappeningID == "" {
 		if v.ExpectedParentVersion != 0 {
@@ -909,44 +903,23 @@ func validateEventHappeningOffset(field, value string) error {
 	if !utf8.ValidString(value) {
 		return fmt.Errorf("%s must be valid UTF-8", field)
 	}
-	if _, err := eventHappeningOffsetSeconds(value); err != nil {
-		return fmt.Errorf("%s: %w", field, err)
+	if len(value) != 6 || (value[0] != '+' && value[0] != '-') || value[3] != ':' {
+		return fmt.Errorf("%s: must use ±HH:MM", field)
+	}
+	// "14:00" is the largest offset; two-digit fields compare as text.
+	hhmm := value[1:]
+	if strings.Trim(hhmm[:2]+hhmm[3:], "0123456789") != "" || hhmm[3:] > "59" || hhmm > "14:00" {
+		return fmt.Errorf("%s: must be a real UTC offset between -14:00 and +14:00", field)
 	}
 	return nil
 }
 
-func eventHappeningOffsetSeconds(value string) (int, error) {
-	if len(value) != 6 || (value[0] != '+' && value[0] != '-') || value[3] != ':' {
-		return 0, fmt.Errorf("must use ±HH:MM")
-	}
-	hour := int(value[1]-'0')*10 + int(value[2]-'0')
-	minute := int(value[4]-'0')*10 + int(value[5]-'0')
-	if value[1] < '0' || value[1] > '9' || value[2] < '0' || value[2] > '9' ||
-		value[4] < '0' || value[4] > '9' || value[5] < '0' || value[5] > '9' ||
-		minute > 59 || hour > 14 || (hour == 14 && minute != 0) {
-		return 0, fmt.Errorf("must be a real UTC offset between -14:00 and +14:00")
-	}
-	seconds := hour*60*60 + minute*60
-	if value[0] == '-' {
-		seconds = -seconds
-	}
-	return seconds, nil
-}
-
 // eventHappeningInstant resolves a local wall time using both a named IANA zone
-// and an explicit offset. Converting the candidate instant back through the
-// named zone rejects DST gaps and offsets that do not select either side of a
-// DST fold.
-func eventHappeningInstant(date, clock, zoneName, offsetText string) (time.Time, error) {
-	dateValue, err := time.Parse(time.DateOnly, date)
-	if err != nil {
-		return time.Time{}, err
-	}
-	timeValue, err := time.Parse("15:04", clock)
-	if err != nil {
-		return time.Time{}, err
-	}
-	offsetSeconds, err := eventHappeningOffsetSeconds(offsetText)
+// and an explicit offset. The zone must observe that offset at the resulting
+// instant, which rejects DST gaps and offsets that do not select either side of
+// a DST fold.
+func eventHappeningInstant(date, clock, zoneName, offset string) (time.Time, error) {
+	instant, err := time.Parse(time.DateOnly+" 15:04-07:00", date+" "+clock+offset)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -954,13 +927,9 @@ func eventHappeningInstant(date, clock, zoneName, offsetText string) (time.Time,
 	if err != nil {
 		return time.Time{}, err
 	}
-	fixed := time.FixedZone("event-offset", offsetSeconds)
-	candidate := time.Date(dateValue.Year(), dateValue.Month(), dateValue.Day(), timeValue.Hour(), timeValue.Minute(), 0, 0, fixed).UTC()
-	local := candidate.In(location)
-	_, actualOffset := local.Zone()
-	if local.Year() != dateValue.Year() || local.Month() != dateValue.Month() || local.Day() != dateValue.Day() ||
-		local.Hour() != timeValue.Hour() || local.Minute() != timeValue.Minute() || actualOffset != offsetSeconds {
+	_, wantOffset := instant.Zone()
+	if _, actualOffset := instant.In(location).Zone(); actualOffset != wantOffset {
 		return time.Time{}, fmt.Errorf("local time/offset does not exist in IANA zone %q", zoneName)
 	}
-	return candidate, nil
+	return instant.UTC(), nil
 }
