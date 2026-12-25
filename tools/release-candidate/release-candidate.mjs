@@ -313,7 +313,7 @@ function findProjectPath(project, revision) {
   return matches[0];
 }
 
-function parseVersionPlan(content, path) {
+export function parseVersionPlan(content, path) {
   const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!match) fail(`${path} has no version-plan frontmatter.`);
   const entries = [];

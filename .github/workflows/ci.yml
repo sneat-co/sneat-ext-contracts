@@ -45,7 +45,8 @@ jobs:
 
       # A releasable package changed without a .nx/version-plans/*.md plan
       # would merge green and publish nothing (backstage lesson
-      # a-successful-release-run-must-not-hide-a-noop-publication).
+      # a-successful-release-run-must-not-hide-a-noop-publication). plan:check
+      # sees only libs/, so the second command covers the Go halves.
       - name: Version plan check
         if: github.event_name == 'pull_request'
         run: |
@@ -67,6 +68,10 @@ jobs:
             exit 0
           fi
           pnpm nx release plan:check --base=HEAD^1 --head=HEAD
+          node tools/go-version-plan/check.mjs HEAD^1 HEAD
+
+      - name: Go version plan guard tests
+        run: node --test tools/go-version-plan/check.test.mjs
 
       # REQ tier-coherence-check: the latest published version of every
       # contract this repo owns (contracts.json) must install and type-check
