@@ -35,7 +35,9 @@ export const siblingRequirements = (goMod) =>
 
 const versionOf = (source) => /const Version = "([^"]+)"/.exec(source ?? '')?.[1];
 
-// Plain x.y.z only, which is what publish.yml tags.
+// Go reads only a plain x.y.z tag as a normal release.
+const isPlain = (version) => /^\d+\.\d+\.\d+$/.test(version);
+
 const isHigher = (version, than) => {
   const [a, b] = [version, than].map((v) => v.split('.').map(Number));
   const index = a.findIndex((part, i) => part !== b[i]);
@@ -93,10 +95,14 @@ export function findUnplannedGoChanges(repo) {
       problems.push(`${family}: no libs/${family}/project.json and no Version in ${versionFile}, so nothing can release it.`);
       continue;
     }
+    if (!isPlain(version)) {
+      problems.push(`${family}: Version ${version} in ${versionFile} is not a plain x.y.z version, so Go would not use its tag.`);
+      continue;
+    }
     // Compared with the base too: its version may be merged but not tagged yet,
     // and a lower one would be tagged without becoming the latest.
     const released = versionOf(repo.baseText(versionFile));
-    if (repo.tagExists(`${family}/v${version}`) || (released !== undefined && !isHigher(version, released))) {
+    if (repo.tagExists(`${family}/v${version}`) || (released !== undefined && isPlain(released) && !isHigher(version, released))) {
       problems.push(
         `${family}: ${changed.join(', ')} changed, but ${versionFile} has Version ${version}` +
           `${released === undefined ? '' : `, and the base has ${released}`}. Raise it to a version that is not tagged.`,
@@ -129,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   const problems = findUnplannedGoChanges(gitRepository(base, head, process.cwd()));
-  for (const problem of problems) console.error(`::error title=Go change without a release::${problem}`);
+  for (const problem of problems) console.error(`::error title=Go version plan::${problem}`);
   if (problems.length > 0) process.exit(1);
   console.log('Every Go contract change in this pull request has a release.');
 }

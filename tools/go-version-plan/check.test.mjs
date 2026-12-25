@@ -60,6 +60,8 @@ const rejected = {
   'a Go-only family at a tagged version': [{ 'competios/score.go': 'package competios\n' }, /Version 0\.1\.0, and the base has 0\.1\.0/],
   'a Go-only family at a lower version': [{ 'competios/score.go': 'package competios\n', 'competios/version.go': version('0.0.9') }, /Version 0\.0\.9, and the base has 0\.1\.0/],
   'a Go-only family whose version is merged but not tagged yet': [{ 'chessraiders/score.go': 'package chessraiders\n' }, /Version 0\.9\.0, and the base has 0\.9\.0/],
+  'a prerelease version': [{ 'competios/score.go': 'package competios\n', 'competios/version.go': version('0.2.0-rc.1') }, /not a plain x\.y\.z version/],
+  'a two-part version': [{ 'competios/score.go': 'package competios\n', 'competios/version.go': version('0.2') }, /not a plain x\.y\.z version/],
   'a new Go-only family at a tagged version': [{ 'old/go.mod': 'module x\n', 'old/version.go': version('1.0.0') }, /old\/version\.go has Version 1\.0\.0\. Raise it/],
   'a family nothing can release': [{ 'orphan/go.mod': 'module x\n', 'orphan/a.go': 'package orphan\n' }, /nothing can release it/],
 };
@@ -75,7 +77,8 @@ const accepted = {
   'a planned Go change': { 'contactus/contact.go': 'package contactus // x\n', ...plan('contactus-contract') },
   'a test-only change': { 'contactus/contact_test.go': 'package contactus\n', 'contactus/testdata/x.go': 'package x\n' },
   'a dependency update from another repository': { 'contactus/go.mod': goMod('v0.1.0', 'v0.91.14'), 'contactus/go.sum': 'x\n' },
-  'a Go-only family with a raised version': { 'competios/score.go': 'package competios\n', 'competios/version.go': version('0.10.0') },
+  'a Go-only family with a raised version': { 'competios/score.go': 'package competios\n', 'competios/version.go': version('0.1.1') },
+  'a version that is higher as a number, not as text': { 'chessraiders/score.go': 'package chessraiders\n', 'chessraiders/version.go': version('0.10.0') },
   'a new Go-only family': { 'fresh/go.mod': 'module x\n', 'fresh/version.go': version('0.1.0') },
   'a change outside every Go module': { 'README.md': 'x\n', 'libs/listus/src/index.ts': 'export {};\n' },
 };
