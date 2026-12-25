@@ -27,6 +27,9 @@ func CheckParticipantScheduledProviderPolicy(factory ExecutionProviderFactory, r
 	if err := validateParticipantScheduledPolicyFixture(request, policy); err != nil {
 		return []error{err}
 	}
+	if err := contract4competios.ValidateExecutionRequest(request); err != nil {
+		return []error{fmt.Errorf("request fixture: %w", err)}
+	}
 	ctx := context.Background()
 	mutations := map[string]func(*contract4competios.ExecutionRequestPayload){
 		"wrong game": func(payload *contract4competios.ExecutionRequestPayload) { payload.GameID = "wrong-game" },
@@ -40,16 +43,12 @@ func CheckParticipantScheduledProviderPolicy(factory ExecutionProviderFactory, r
 		},
 	}
 	var violations []error
-	for name, mutate := range mutations {
+	for name, mutate := range inOrder(mutations) {
 		provider := factory()
 		payload := copyRequestPayload(request)
 		payload.ID, payload.CommandID = contract4competios.ExecutionRequestID("policy-"+name), contract4competios.CommandID("policy-"+name)
 		mutate(&payload)
-		changed, err := contract4competios.NewExecutionRequest(payload)
-		if err != nil {
-			violations = append(violations, fmt.Errorf("%s fixture is not a valid generic request: %w", name, err))
-			continue
-		}
+		changed := must(contract4competios.NewExecutionRequest(payload))
 		if receipt, launchErr := provider.LaunchExecution(ctx, launchGrantFixture(changed, "policy-"+name, "key-a"), changed); launchErr == nil || !emptyExecutionReceipt(receipt) {
 			violations = append(violations, fmt.Errorf("%s accepted by participant-scheduled provider: %+v, %v", name, receipt, launchErr))
 		}

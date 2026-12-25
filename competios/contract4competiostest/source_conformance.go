@@ -59,14 +59,10 @@ func CheckSourceArtifactProvider(factory SourceArtifactProviderFactory) []error 
 	}
 	changedManifestRequestPayload := manifest.Payload()
 	changedManifestRequestPayload.ParticipantVersionID = "changed-version"
-	changedManifestRequest, buildErr := contract4competios.NewManifestClosurePlanRequest(changedManifestRequestPayload)
-	if buildErr != nil {
-		violations = append(violations, buildErr)
-	} else {
-		changedRequestGrant, _ := sourceManifestGrantFixture(changedManifestRequest, manifestBytes, "manifest-command-conflict", "key-a")
-		if _, planErr := provider.PlanManifestClosure(ctx, changedRequestGrant, changedManifestRequest, manifestBytes); !errors.Is(planErr, contract4competios.ErrCommandConflict) {
-			violations = append(violations, fmt.Errorf("changed manifest command error = %v", planErr))
-		}
+	changedManifestRequest := must(contract4competios.NewManifestClosurePlanRequest(changedManifestRequestPayload))
+	changedRequestGrant, _ := sourceManifestGrantFixture(changedManifestRequest, manifestBytes, "manifest-command-conflict", "key-a")
+	if _, planErr := provider.PlanManifestClosure(ctx, changedRequestGrant, changedManifestRequest, manifestBytes); !errors.Is(planErr, contract4competios.ErrCommandConflict) {
+		violations = append(violations, fmt.Errorf("changed manifest command error = %v", planErr))
 	}
 
 	transfer := sourceCandidateTransferFixture()
@@ -130,37 +126,29 @@ func CheckSourceArtifactProvider(factory SourceArtifactProviderFactory) []error 
 	wrongPlanPayload := candidate.Payload()
 	wrongPlanPayload.CommandID = "wrong-plan-command"
 	wrongPlanPayload.ClosurePlanID = "other-plan"
-	wrongPlan, buildErr := contract4competios.NewCandidateClosureRetentionRequest(wrongPlanPayload)
-	if buildErr != nil {
-		violations = append(violations, buildErr)
-	} else {
-		wrongPlanGrant, _ := sourceCandidateGrantFixture(wrongPlan, transfer, "wrong-plan-token", "key-a")
-		if _, err := provider.ValidateAndRetainCandidate(ctx, wrongPlanGrant, wrongPlan, transfer); err == nil {
-			violations = append(violations, errors.New("unknown closure plan was accepted"))
-		}
+	wrongPlan := must(contract4competios.NewCandidateClosureRetentionRequest(wrongPlanPayload))
+	wrongPlanGrant, _ := sourceCandidateGrantFixture(wrongPlan, transfer, "wrong-plan-token", "key-a")
+	if _, err := provider.ValidateAndRetainCandidate(ctx, wrongPlanGrant, wrongPlan, transfer); err == nil {
+		violations = append(violations, errors.New("unknown closure plan was accepted"))
 	}
 	crossStageDisclosure := sourceDisclosureRequestFixture(planReceipt.Plan, retention, transfer, candidate.CommandID)
 	crossStageDisclosureGrant, _ := sourceDisclosureGrantFixture(crossStageDisclosure, transfer, "cross-stage-disclosure-token", "key-a")
 	if _, disclosureErr := provider.VerifyArtifactDisclosure(ctx, crossStageDisclosureGrant, crossStageDisclosure, transfer); !errors.Is(disclosureErr, contract4competios.ErrCommandConflict) {
 		violations = append(violations, fmt.Errorf("candidate command reused for disclosure error = %v", disclosureErr))
 	}
-	for name, mutate := range map[string]func(*contract4competios.ArtifactDisclosureVerificationRequestPayload){
+	for name, mutate := range inOrder(map[string]func(*contract4competios.ArtifactDisclosureVerificationRequestPayload){
 		"id": func(value *contract4competios.ArtifactDisclosureVerificationRequestPayload) {
 			value.ClosurePlanID = "other-plan"
 		},
 		"digest": func(value *contract4competios.ArtifactDisclosureVerificationRequestPayload) {
 			value.ClosurePlanDigest = payloadDigest("4")
 		},
-	} {
+	}) {
 		command := contract4competios.CommandID("wrong-disclosure-plan-" + name)
 		valid := sourceDisclosureRequestFixture(planReceipt.Plan, retention, transfer, command)
 		payload := valid.Payload()
 		mutate(&payload)
-		wrong, buildErr := contract4competios.NewArtifactDisclosureVerificationRequest(payload)
-		if buildErr != nil {
-			violations = append(violations, buildErr)
-			continue
-		}
+		wrong := must(contract4competios.NewArtifactDisclosureVerificationRequest(payload))
 		wrongGrant, _ := sourceDisclosureGrantFixture(wrong, transfer, "wrong-disclosure-plan-"+name+"-token", "key-a")
 		if _, disclosureErr := provider.VerifyArtifactDisclosure(ctx, wrongGrant, wrong, transfer); disclosureErr == nil {
 			violations = append(violations, fmt.Errorf("disclosure with wrong closure plan %s was accepted", name))
@@ -199,7 +187,7 @@ func CheckSourceArtifactProvider(factory SourceArtifactProviderFactory) []error 
 	disclosureGrant, _ := sourceDisclosureGrantFixture(disclosure, transfer, "disclosure-token", "key-a")
 	verifiedDisclosure, err := provider.VerifyArtifactDisclosure(ctx, disclosureGrant, disclosure, transfer)
 	if err != nil || contract4competios.ValidateArtifactDisclosureVerificationReceiptForRequest(verifiedDisclosure, disclosure) != nil || verifiedDisclosure.Verdict != contract4competios.ArtifactDisclosureMatched {
-		violations = append(violations, fmt.Errorf("matching disclosure = %+v: %v", verifiedDisclosure, err))
+		return append(violations, fmt.Errorf("matching disclosure = %+v: %v", verifiedDisclosure, err))
 	}
 	freshDisclosureGrant, _ := sourceDisclosureGrantFixture(disclosure, transfer, "disclosure-token-fresh", "key-rotated")
 	replayedDisclosure, err := provider.VerifyArtifactDisclosure(ctx, freshDisclosureGrant, disclosure, transfer)
@@ -233,32 +221,24 @@ func CheckSourceArtifactProvider(factory SourceArtifactProviderFactory) []error 
 	violations = append(violations, checkPopulatedPublicationReplayAuthority(provider, publication, published, disclosureGrant.Claims)...)
 	changedPublicationPayload := publication.Payload()
 	changedPublicationPayload.ParticipantVersionID = "changed-version"
-	changedPublication, buildErr := contract4competios.NewArtifactPublicationRequest(changedPublicationPayload)
-	if buildErr != nil {
-		violations = append(violations, buildErr)
-	} else {
-		changedPublicationGrant, _ := sourcePublicationGrantFixture(changedPublication, "publication-command-conflict", "key-a")
-		if _, publishErr := provider.PublishArtifact(ctx, changedPublicationGrant, changedPublication); !errors.Is(publishErr, contract4competios.ErrCommandConflict) {
-			violations = append(violations, fmt.Errorf("changed publication command error = %v", publishErr))
-		}
+	changedPublication := must(contract4competios.NewArtifactPublicationRequest(changedPublicationPayload))
+	changedPublicationGrant, _ := sourcePublicationGrantFixture(changedPublication, "publication-command-conflict", "key-a")
+	if _, publishErr := provider.PublishArtifact(ctx, changedPublicationGrant, changedPublication); !errors.Is(publishErr, contract4competios.ErrCommandConflict) {
+		violations = append(violations, fmt.Errorf("changed publication command error = %v", publishErr))
 	}
 	crossStageManifestPayload := manifest.Payload()
 	crossStageManifestPayload.CommandID = publication.CommandID
-	crossStageManifest, buildErr := contract4competios.NewManifestClosurePlanRequest(crossStageManifestPayload)
-	if buildErr != nil {
-		violations = append(violations, buildErr)
-	} else {
-		crossStageManifestGrant, _ := sourceManifestGrantFixture(crossStageManifest, manifestBytes, "cross-stage-manifest-token", "key-a")
-		if _, planErr := provider.PlanManifestClosure(ctx, crossStageManifestGrant, crossStageManifest, manifestBytes); !errors.Is(planErr, contract4competios.ErrCommandConflict) {
-			violations = append(violations, fmt.Errorf("publication command reused for manifest error = %v", planErr))
-		}
+	crossStageManifest := must(contract4competios.NewManifestClosurePlanRequest(crossStageManifestPayload))
+	crossStageManifestGrant, _ := sourceManifestGrantFixture(crossStageManifest, manifestBytes, "cross-stage-manifest-token", "key-a")
+	if _, planErr := provider.PlanManifestClosure(ctx, crossStageManifestGrant, crossStageManifest, manifestBytes); !errors.Is(planErr, contract4competios.ErrCommandConflict) {
+		violations = append(violations, fmt.Errorf("publication command reused for manifest error = %v", planErr))
 	}
 	return append(violations, checkSourceCommandLedgerPairs(factory)...)
 }
 
 func checkPopulatedManifestReplayAuthority(provider contract4competios.SourceArtifactProvider, request contract4competios.ManifestClosurePlanRequest, manifestBytes []byte, original contract4competios.ClosurePlanReceipt, crossPurpose contract4competios.OperationGrant) []error {
 	var violations []error
-	for name, mutate := range sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeManifestClosurePlan) {
+	for name, mutate := range inOrder(sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeManifestClosurePlan)) {
 		bad, _ := sourceManifestGrantFixture(request, manifestBytes, "populated-manifest-bad-"+name, "key-a")
 		mutate(&bad.Claims)
 		receipt, err := provider.PlanManifestClosure(context.Background(), bad, request, manifestBytes)
@@ -283,7 +263,7 @@ func emptyClosurePlanReceipt(value contract4competios.ClosurePlanReceipt) bool {
 
 func checkPopulatedCandidateReplayAuthority(provider contract4competios.SourceArtifactProvider, request contract4competios.CandidateClosureRetentionRequest, transfer contract4competios.CandidateClosureTransfer, original contract4competios.ArtifactRetentionReceipt, crossPurpose contract4competios.OperationGrant) []error {
 	var violations []error
-	for name, mutate := range sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeCandidateValidateRetain) {
+	for name, mutate := range inOrder(sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeCandidateValidateRetain)) {
 		bad, _ := sourceCandidateGrantFixture(request, transfer, "populated-candidate-bad-"+name, "key-a")
 		mutate(&bad.Claims)
 		receipt, err := provider.ValidateAndRetainCandidate(context.Background(), bad, request, transfer)
@@ -302,7 +282,7 @@ func checkPopulatedCandidateReplayAuthority(provider contract4competios.SourceAr
 
 func checkPopulatedDisclosureReplayAuthority(provider contract4competios.SourceArtifactProvider, request contract4competios.ArtifactDisclosureVerificationRequest, transfer contract4competios.CandidateClosureTransfer, original contract4competios.ArtifactDisclosureVerificationReceipt, crossPurpose contract4competios.OperationGrant) []error {
 	var violations []error
-	for name, mutate := range sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeArtifactDisclosureVerify) {
+	for name, mutate := range inOrder(sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeArtifactDisclosureVerify)) {
 		bad, _ := sourceDisclosureGrantFixture(request, transfer, "populated-disclosure-bad-"+name, "key-a")
 		mutate(&bad.Claims)
 		receipt, err := provider.VerifyArtifactDisclosure(context.Background(), bad, request, transfer)
@@ -321,7 +301,7 @@ func checkPopulatedDisclosureReplayAuthority(provider contract4competios.SourceA
 
 func checkPopulatedPublicationReplayAuthority(provider contract4competios.SourceArtifactProvider, request contract4competios.ArtifactPublicationRequest, original contract4competios.ArtifactPublicationReceipt, crossPurpose contract4competios.OperationGrant) []error {
 	var violations []error
-	for name, mutate := range sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeArtifactPublish) {
+	for name, mutate := range inOrder(sourceReplayGrantMutationsForPurpose(contract4competios.GrantPurposeArtifactPublish)) {
 		bad, _ := sourcePublicationGrantFixture(request, "populated-publication-bad-"+name, "key-a")
 		mutate(&bad.Claims)
 		receipt, err := provider.PublishArtifact(context.Background(), bad, request)
@@ -508,7 +488,7 @@ func crossPurposeReplayProbes(target, foreign contract4competios.OperationGrant)
 	foreignValid.CommandID, foreignValid.TypedPayloadDigest = target.CommandID, target.TypedPayloadDigest
 	foreignValid.TransportContentType, foreignValid.RawTransportDigest = target.TransportContentType, target.RawTransportDigest
 	foreignValid.Method, foreignValid.Resource = target.Method, target.Resource
-	if contract4competios.ValidateOperationGrant(foreignValid) != nil || foreignValid.Purpose == target.Purpose || foreignValid.ProviderID != target.ProviderID || foreignValid.AdapterID != target.AdapterID || foreignValid.CompetitionID != target.CompetitionID || foreignValid.ContestID != target.ContestID || foreignValid.RequestID != target.RequestID || foreignValid.CommandID != target.CommandID || foreignValid.TypedPayloadDigest != target.TypedPayloadDigest || foreignValid.RawTransportDigest != target.RawTransportDigest || foreignValid.TransportContentType != target.TransportContentType || foreignValid.Method != target.Method || foreignValid.Resource != target.Resource {
+	if contract4competios.ValidateOperationGrant(foreignValid) != nil || foreignValid.Purpose == target.Purpose {
 		panic("invalid cross-purpose replay fixture")
 	}
 	return []crossPurposeReplayProbe{
@@ -546,31 +526,26 @@ type sourceLedgerPrerequisites struct {
 }
 
 func checkSourceCommandLedgerPairs(factory SourceArtifactProviderFactory) []error {
-	purposes := []contract4competios.GrantPurpose{
-		contract4competios.GrantPurposeManifestClosurePlan,
-		contract4competios.GrantPurposeCandidateValidateRetain,
-		contract4competios.GrantPurposeArtifactDisclosureVerify,
-		contract4competios.GrantPurposeArtifactPublish,
-	}
+	const collisionCommand contract4competios.CommandID = "all-purpose-ledger-collision"
+	operations := sourceLedgerOperations()
 	var violations []error
-	for _, first := range purposes {
-		for _, second := range purposes {
-			if first == second {
+	for _, first := range operations {
+		for _, second := range operations {
+			if first.purpose == second.purpose {
 				continue
 			}
 			provider := factory()
 			prerequisites, err := prepareSourceLedgerPrerequisites(provider)
 			if err != nil {
-				violations = append(violations, fmt.Errorf("source command ledger %s -> %s setup: %w", first, second, err))
+				violations = append(violations, fmt.Errorf("source command ledger %s -> %s setup: %w", first.purpose, second.purpose, err))
 				continue
 			}
-			const collisionCommand contract4competios.CommandID = "all-purpose-ledger-collision"
-			if err := invokeSourceLedgerPurpose(provider, &prerequisites, first, collisionCommand); err != nil {
-				violations = append(violations, fmt.Errorf("source command ledger first %s: %w", first, err))
+			if err := first.run(provider, &prerequisites, collisionCommand); err != nil {
+				violations = append(violations, fmt.Errorf("source command ledger first %s: %w", first.purpose, err))
 				continue
 			}
-			if err := invokeSourceLedgerPurpose(provider, &prerequisites, second, collisionCommand); !errors.Is(err, contract4competios.ErrCommandConflict) {
-				violations = append(violations, fmt.Errorf("source command ledger %s -> %s error = %v", first, second, err))
+			if err := second.run(provider, &prerequisites, collisionCommand); !errors.Is(err, contract4competios.ErrCommandConflict) {
+				violations = append(violations, fmt.Errorf("source command ledger %s -> %s error = %v", first.purpose, second.purpose, err))
 			}
 		}
 	}
@@ -582,26 +557,35 @@ func prepareSourceLedgerPrerequisites(provider contract4competios.SourceArtifact
 	manifestBytes := sourceManifestBytesFixture()
 	manifestPayload := sourceManifestRequestFixture(manifestBytes).Payload()
 	manifestPayload.CommandID = "ledger-setup-manifest"
-	manifest, err := contract4competios.NewManifestClosurePlanRequest(manifestPayload)
-	if err != nil {
-		return sourceLedgerPrerequisites{}, err
-	}
+	manifest := must(contract4competios.NewManifestClosurePlanRequest(manifestPayload))
 	manifestGrant, _ := sourceManifestGrantFixture(manifest, manifestBytes, "ledger-setup-manifest-token", "key-a")
 	planReceipt, err := provider.PlanManifestClosure(ctx, manifestGrant, manifest, manifestBytes)
-	if err != nil || contract4competios.ValidateClosurePlanReceiptForRequest(planReceipt, manifest) != nil {
+	if err == nil {
+		err = contract4competios.ValidateClosurePlanReceiptForRequest(planReceipt, manifest)
+	}
+	if err != nil {
 		return sourceLedgerPrerequisites{}, fmt.Errorf("manifest prerequisite: %w", err)
 	}
 	transfer := sourceCandidateTransferFixture()
 	candidate := sourceCandidateRequestFixture(planReceipt.Plan, transfer, "ledger-setup-candidate")
 	candidateGrant, _ := sourceCandidateGrantFixture(candidate, transfer, "ledger-setup-candidate-token", "key-a")
 	retention, err := provider.ValidateAndRetainCandidate(ctx, candidateGrant, candidate, transfer)
-	if err != nil || contract4competios.ValidateArtifactRetentionReceiptForRequest(retention, candidate) != nil {
+	if err == nil {
+		err = contract4competios.ValidateArtifactRetentionReceiptForRequest(retention, candidate)
+	}
+	if err != nil {
 		return sourceLedgerPrerequisites{}, fmt.Errorf("retention prerequisite: %w", err)
 	}
 	disclosure := sourceDisclosureRequestFixture(planReceipt.Plan, retention, transfer, "ledger-setup-disclosure")
 	disclosureGrant, _ := sourceDisclosureGrantFixture(disclosure, transfer, "ledger-setup-disclosure-token", "key-a")
 	matched, err := provider.VerifyArtifactDisclosure(ctx, disclosureGrant, disclosure, transfer)
-	if err != nil || contract4competios.ValidateArtifactDisclosureVerificationReceiptForRequest(matched, disclosure) != nil || matched.Verdict != contract4competios.ArtifactDisclosureMatched {
+	if err == nil {
+		err = contract4competios.ValidateArtifactDisclosureVerificationReceiptForRequest(matched, disclosure)
+	}
+	if err == nil && matched.Verdict != contract4competios.ArtifactDisclosureMatched {
+		err = fmt.Errorf("verdict %q for the retained files", matched.Verdict)
+	}
+	if err != nil {
 		return sourceLedgerPrerequisites{}, fmt.Errorf("disclosure prerequisite: %w", err)
 	}
 	return sourceLedgerPrerequisites{
@@ -611,40 +595,53 @@ func prepareSourceLedgerPrerequisites(provider contract4competios.SourceArtifact
 	}, nil
 }
 
-func invokeSourceLedgerPurpose(provider contract4competios.SourceArtifactProvider, prerequisites *sourceLedgerPrerequisites, purpose contract4competios.GrantPurpose, command contract4competios.CommandID) error {
-	ctx := context.Background()
-	switch purpose {
-	case contract4competios.GrantPurposeManifestClosurePlan:
-		payload := prerequisites.manifest.Payload()
-		payload.CommandID = command
-		request, err := contract4competios.NewManifestClosurePlanRequest(payload)
-		if err != nil {
-			return err
-		}
-		grant, _ := sourceManifestGrantFixture(request, prerequisites.manifestBytes, "ledger-manifest-token", "key-a")
-		receipt, err := provider.PlanManifestClosure(ctx, grant, request, prerequisites.manifestBytes)
-		if err == nil {
-			prerequisites.candidatePlan = receipt.Plan
-		}
-		return err
-	case contract4competios.GrantPurposeCandidateValidateRetain:
-		request := sourceCandidateRequestFixture(prerequisites.candidatePlan, prerequisites.transfer, command)
-		grant, _ := sourceCandidateGrantFixture(request, prerequisites.transfer, "ledger-candidate-token", "key-a")
-		_, err := provider.ValidateAndRetainCandidate(ctx, grant, request, prerequisites.transfer)
-		return err
-	case contract4competios.GrantPurposeArtifactDisclosureVerify:
-		request := sourceDisclosureRequestFixture(prerequisites.retentionPlan, prerequisites.retention, prerequisites.transfer, command)
-		grant, _ := sourceDisclosureGrantFixture(request, prerequisites.transfer, "ledger-disclosure-token", "key-a")
-		_, err := provider.VerifyArtifactDisclosure(ctx, grant, request, prerequisites.transfer)
-		return err
-	case contract4competios.GrantPurposeArtifactPublish:
-		request := sourcePublicationRequestFixture(prerequisites.retention, prerequisites.disclosure, prerequisites.matched, command)
-		grant, _ := sourcePublicationGrantFixture(request, "ledger-publication-token", "key-a")
-		_, err := provider.PublishArtifact(ctx, grant, request)
-		return err
-	default:
-		return fmt.Errorf("unsupported source purpose %q", purpose)
+// sourceLedgerOperation runs one source operation under a chosen command.
+type sourceLedgerOperation struct {
+	purpose contract4competios.GrantPurpose
+	run     func(contract4competios.SourceArtifactProvider, *sourceLedgerPrerequisites, contract4competios.CommandID) error
+}
+
+func sourceLedgerOperations() []sourceLedgerOperation {
+	return []sourceLedgerOperation{
+		{contract4competios.GrantPurposeManifestClosurePlan, planUnderCommand},
+		{contract4competios.GrantPurposeCandidateValidateRetain, retainUnderCommand},
+		{contract4competios.GrantPurposeArtifactDisclosureVerify, discloseUnderCommand},
+		{contract4competios.GrantPurposeArtifactPublish, publishUnderCommand},
 	}
+}
+
+func planUnderCommand(provider contract4competios.SourceArtifactProvider, prerequisites *sourceLedgerPrerequisites, command contract4competios.CommandID) error {
+	payload := prerequisites.manifest.Payload()
+	payload.CommandID = command
+	request := must(contract4competios.NewManifestClosurePlanRequest(payload))
+	grant, _ := sourceManifestGrantFixture(request, prerequisites.manifestBytes, "ledger-manifest-token", "key-a")
+	receipt, err := provider.PlanManifestClosure(context.Background(), grant, request, prerequisites.manifestBytes)
+	if err != nil {
+		return err
+	}
+	prerequisites.candidatePlan = receipt.Plan
+	return contract4competios.ValidateClosurePlanReceiptForRequest(receipt, request)
+}
+
+func retainUnderCommand(provider contract4competios.SourceArtifactProvider, prerequisites *sourceLedgerPrerequisites, command contract4competios.CommandID) error {
+	request := sourceCandidateRequestFixture(prerequisites.candidatePlan, prerequisites.transfer, command)
+	grant, _ := sourceCandidateGrantFixture(request, prerequisites.transfer, "ledger-candidate-token", "key-a")
+	_, err := provider.ValidateAndRetainCandidate(context.Background(), grant, request, prerequisites.transfer)
+	return err
+}
+
+func discloseUnderCommand(provider contract4competios.SourceArtifactProvider, prerequisites *sourceLedgerPrerequisites, command contract4competios.CommandID) error {
+	request := sourceDisclosureRequestFixture(prerequisites.retentionPlan, prerequisites.retention, prerequisites.transfer, command)
+	grant, _ := sourceDisclosureGrantFixture(request, prerequisites.transfer, "ledger-disclosure-token", "key-a")
+	_, err := provider.VerifyArtifactDisclosure(context.Background(), grant, request, prerequisites.transfer)
+	return err
+}
+
+func publishUnderCommand(provider contract4competios.SourceArtifactProvider, prerequisites *sourceLedgerPrerequisites, command contract4competios.CommandID) error {
+	request := sourcePublicationRequestFixture(prerequisites.retention, prerequisites.disclosure, prerequisites.matched, command)
+	grant, _ := sourcePublicationGrantFixture(request, "ledger-publication-token", "key-a")
+	_, err := provider.PublishArtifact(context.Background(), grant, request)
+	return err
 }
 
 func sourceManifestBytesFixture() []byte {
@@ -652,22 +649,18 @@ func sourceManifestBytesFixture() []byte {
 }
 
 func sourceManifestRequestFixture(manifestBytes []byte) contract4competios.ManifestClosurePlanRequest {
-	request, err := contract4competios.NewManifestClosurePlanRequest(contract4competios.ManifestClosurePlanRequestPayload{
+	return must(contract4competios.NewManifestClosurePlanRequest(contract4competios.ManifestClosurePlanRequestPayload{
 		ProviderID: "provider", AdapterID: "adapter", CommandID: "manifest-command",
 		ParticipantID: "participant-a", ParticipantVersionID: "version-a",
 		RepositoryNodeID: "repository-node", CommitOID: "sha1:0123456789abcdef0123456789abcdef01234567",
 		ManifestPath: "bots/manifest.json", ManifestEntryKind: contract4competios.SourceEntryRegular,
 		RawManifestBytesDigest: contract4competios.DigestRawManifestBytes(manifestBytes),
 		ManifestByteLimit:      32768,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return request
+	}))
 }
 
 func sourcePlanFixture(request contract4competios.ManifestClosurePlanRequest) contract4competios.ClosurePlan {
-	plan, err := contract4competios.NewClosurePlan(contract4competios.ClosurePlanPayload{
+	return must(contract4competios.NewClosurePlan(contract4competios.ClosurePlanPayload{
 		ClosurePlanID: "closure-plan", ProviderID: request.ProviderID, AdapterID: request.AdapterID,
 		ParticipantID: request.ParticipantID, ParticipantVersionID: request.ParticipantVersionID,
 		RepositoryNodeID: request.RepositoryNodeID, CommitOID: request.CommitOID, ManifestPath: request.ManifestPath,
@@ -678,11 +671,7 @@ func sourcePlanFixture(request contract4competios.ManifestClosurePlanRequest) co
 			{CanonicalPath: "bots/opening.json", EntryKind: contract4competios.SourceEntryRegular, ByteLimit: 32768},
 		},
 		AggregateByteLimit: 98304,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return plan
+	}))
 }
 
 func sourceCandidateTransferFixture() contract4competios.CandidateClosureTransfer {
@@ -700,21 +689,14 @@ func copyCandidateTransfer(value contract4competios.CandidateClosureTransfer) co
 }
 
 func sourceCandidateRequestFixture(plan contract4competios.ClosurePlan, transfer contract4competios.CandidateClosureTransfer, command contract4competios.CommandID) contract4competios.CandidateClosureRetentionRequest {
-	digest, err := contract4competios.DigestCandidateTransferredFiles(transfer.Files)
-	if err != nil {
-		panic(err)
-	}
-	request, err := contract4competios.NewCandidateClosureRetentionRequest(contract4competios.CandidateClosureRetentionRequestPayload{
+	digest := must(contract4competios.DigestCandidateTransferredFiles(transfer.Files))
+	return must(contract4competios.NewCandidateClosureRetentionRequest(contract4competios.CandidateClosureRetentionRequestPayload{
 		ProviderID: plan.ProviderID, AdapterID: plan.AdapterID, CommandID: command,
 		ParticipantID: plan.ParticipantID, ParticipantVersionID: plan.ParticipantVersionID,
 		RepositoryNodeID: plan.RepositoryNodeID, CommitOID: plan.CommitOID,
 		ClosurePlanID: plan.ClosurePlanID, ClosurePlanDigest: plan.ClosurePlanDigest,
 		CandidateTransferredBytesDigest: digest, AggregateByteLimit: plan.AggregateByteLimit,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return request
+	}))
 }
 
 func sourcePublicationRequestFixture(retention contract4competios.ArtifactRetentionReceipt, disclosure contract4competios.ArtifactDisclosureVerificationRequest, receipt contract4competios.ArtifactDisclosureVerificationReceipt, command contract4competios.CommandID) contract4competios.ArtifactPublicationRequest {
@@ -722,35 +704,24 @@ func sourcePublicationRequestFixture(retention contract4competios.ArtifactRetent
 }
 
 func sourcePublicationRequestWithBinding(retention contract4competios.ArtifactRetentionReceipt, disclosureReceiptID contract4competios.ArtifactDisclosureVerificationReceiptID, disclosureRequestDigest contract4competios.PayloadDigest, command contract4competios.CommandID) contract4competios.ArtifactPublicationRequest {
-	request, err := contract4competios.NewArtifactPublicationRequest(contract4competios.ArtifactPublicationRequestPayload{
+	return must(contract4competios.NewArtifactPublicationRequest(contract4competios.ArtifactPublicationRequestPayload{
 		ProviderID: retention.ProviderID, AdapterID: retention.AdapterID, CommandID: command,
 		ParticipantID: retention.ParticipantID, ParticipantVersionID: retention.ParticipantVersionID,
 		RetentionReceiptID: retention.ReceiptID, ArtifactDigest: retention.ArtifactDigest,
 		DisclosureReceiptID: disclosureReceiptID, DisclosureRequestDigest: disclosureRequestDigest,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return request
+	}))
 }
 
 func sourceDisclosureRequestFixture(plan contract4competios.ClosurePlan, retention contract4competios.ArtifactRetentionReceipt, transfer contract4competios.CandidateClosureTransfer, command contract4competios.CommandID) contract4competios.ArtifactDisclosureVerificationRequest {
-	digest, err := contract4competios.DigestCandidateTransferredFiles(transfer.Files)
-	if err != nil {
-		panic(err)
-	}
-	request, err := contract4competios.NewArtifactDisclosureVerificationRequest(contract4competios.ArtifactDisclosureVerificationRequestPayload{
+	digest := must(contract4competios.DigestCandidateTransferredFiles(transfer.Files))
+	return must(contract4competios.NewArtifactDisclosureVerificationRequest(contract4competios.ArtifactDisclosureVerificationRequestPayload{
 		ProviderID: plan.ProviderID, AdapterID: plan.AdapterID, CommandID: command,
 		ParticipantID: plan.ParticipantID, ParticipantVersionID: plan.ParticipantVersionID,
 		RepositoryNodeID: plan.RepositoryNodeID, CommitOID: plan.CommitOID,
 		ClosurePlanID: plan.ClosurePlanID, ClosurePlanDigest: plan.ClosurePlanDigest,
 		AggregateByteLimit: plan.AggregateByteLimit, RetentionReceiptID: retention.ReceiptID,
 		ArtifactDigest: retention.ArtifactDigest, PublicCandidateTransferredBytesDigest: digest,
-	})
-	if err != nil {
-		panic(err)
-	}
-	return request
+	}))
 }
 
 func sourceGrantBase(tokenID, keyID string, purpose contract4competios.GrantPurpose, scope contract4competios.GrantScope, typedDigest contract4competios.PayloadDigest, rawBody []byte, resource string) contract4competios.OperationGrant {

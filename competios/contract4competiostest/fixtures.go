@@ -44,7 +44,7 @@ func executionFixtureFor(game contract4competios.GameID, configVersion string, c
 			},
 		}
 	}
-	request, err := contract4competios.NewExecutionRequest(contract4competios.ExecutionRequestPayload{
+	return must(contract4competios.NewExecutionRequest(contract4competios.ExecutionRequestPayload{
 		ID: "request", ProviderID: "provider", AdapterID: "adapter",
 		CompetitionID: "cup", ContestID: "contest", CommandID: "launch-command",
 		GameID: game, RulesetVersion: "rules",
@@ -57,15 +57,11 @@ func executionFixtureFor(game contract4competios.GameID, configVersion string, c
 		},
 		RequestedPublicArtifacts: []contract4competios.PublicArtifactKind{contract4competios.PublicArtifactTerminalReplay},
 		Callback:                 contract4competios.CallbackResource{Resource: "/competios/events"},
-	})
-	if err != nil {
-		panic(err)
-	}
-	return request
+	}))
 }
 
 func scheduledExecutionFixture() contract4competios.ExecutionRequest {
-	request, err := contract4competios.NewExecutionRequest(contract4competios.ExecutionRequestPayload{
+	return must(contract4competios.NewExecutionRequest(contract4competios.ExecutionRequestPayload{
 		ID: "request", ProviderID: "provider", AdapterID: "adapter",
 		CompetitionID: "cup", ContestID: "contest", CommandID: "launch-command",
 		GameID: "scheduled-table-game", RulesetVersion: "rules",
@@ -81,11 +77,7 @@ func scheduledExecutionFixture() contract4competios.ExecutionRequest {
 		},
 		RequestedPublicArtifacts: []contract4competios.PublicArtifactKind{contract4competios.PublicArtifactTerminalReplay},
 		Callback:                 contract4competios.CallbackResource{Resource: "/competios/events"},
-	})
-	if err != nil {
-		panic(err)
-	}
-	return request
+	}))
 }
 
 func executionReceiptFixture(request contract4competios.ExecutionRequest, instance contract4competios.ProviderInstanceID) contract4competios.ExecutionReceipt {
@@ -97,10 +89,7 @@ func executionReceiptFixture(request contract4competios.ExecutionRequest, instan
 }
 
 func launchGrantFixture(request contract4competios.ExecutionRequest, tokenID, keyID string) contract4competios.VerifiedOperationGrant {
-	body, err := json.Marshal(request)
-	if err != nil {
-		panic(err)
-	}
+	body, _ := json.Marshal(request)
 	claims := contract4competios.OperationGrant{
 		Issuer: fixtureIssuer, Subject: fixtureSubject, Audience: fixtureAudience,
 		TokenType: contract4competios.GrantTokenTypeAccessJWT,
@@ -128,16 +117,12 @@ func launchRouteFixture(request contract4competios.ExecutionRequest) contract4co
 }
 
 func startFixture(instance contract4competios.ProviderInstanceID) contract4competios.ExecutionEvent {
-	event, err := contract4competios.NewExecutionEvent(contract4competios.ExecutionEventPayload{
+	return must(contract4competios.NewExecutionEvent(contract4competios.ExecutionEventPayload{
 		ID: "start", Kind: contract4competios.LifecycleEventStarted,
 		CompetitionID: "cup", ContestID: "contest", RequestID: "request",
 		ProviderID: "provider", AdapterID: "adapter", ProviderInstanceID: instance,
 		CommandID: "start-command", OccurredAt: fixtureTime.Add(time.Minute),
-	})
-	if err != nil {
-		panic(err)
-	}
-	return event
+	}))
 }
 
 func resultFixture(instance contract4competios.ProviderInstanceID) contract4competios.ExecutionEvent {
@@ -187,7 +172,7 @@ func resultFixtureForRequest(request contract4competios.ExecutionRequest, instan
 	for index, entry := range entries {
 		placements[index] = contract4competios.Placement{SlotOrdinal: uint16(index), EntryID: entry, Rank: ranks[index], Status: contract4competios.PlacementStatusFinished}
 	}
-	event, err := contract4competios.NewExecutionEvent(contract4competios.ExecutionEventPayload{
+	return must(contract4competios.NewExecutionEvent(contract4competios.ExecutionEventPayload{
 		ID: "result", Kind: contract4competios.LifecycleEventCompleted,
 		CompetitionID: request.CompetitionID, ContestID: request.ContestID, RequestID: request.ID,
 		ProviderID: request.ProviderID, AdapterID: request.AdapterID, ProviderInstanceID: instance,
@@ -196,32 +181,22 @@ func resultFixtureForRequest(request contract4competios.ExecutionRequest, instan
 			Placements: placements,
 			Evidence:   evidence,
 		},
-	})
-	if err != nil {
-		panic(err)
-	}
-	return event
+	}))
 }
 
-func failureFixture(instance contract4competios.ProviderInstanceID, kind contract4competios.LifecycleEventKind, command string) contract4competios.ExecutionEvent {
-	event, err := contract4competios.NewExecutionEvent(contract4competios.ExecutionEventPayload{
+// failureFixture ends the execution that start belongs to.
+func failureFixture(start contract4competios.ExecutionEvent, kind contract4competios.LifecycleEventKind, command string) contract4competios.ExecutionEvent {
+	return must(contract4competios.NewExecutionEvent(contract4competios.ExecutionEventPayload{
 		ID: contract4competios.ExecutionEventID(command + "-event"), Kind: kind,
-		CompetitionID: "cup", ContestID: "contest", RequestID: "request",
-		ProviderID: "provider", AdapterID: "adapter", ProviderInstanceID: instance,
+		CompetitionID: start.CompetitionID, ContestID: start.ContestID, RequestID: start.RequestID,
+		ProviderID: start.ProviderID, AdapterID: start.AdapterID, ProviderInstanceID: start.ProviderInstanceID,
 		CommandID: contract4competios.CommandID(command), OccurredAt: fixtureTime.Add(90 * time.Second),
 		Failure: &contract4competios.ExecutionFailure{Code: "provider-stopped"},
-	})
-	if err != nil {
-		panic(err)
-	}
-	return event
+	}))
 }
 
 func eventGrantFixture(event contract4competios.ExecutionEvent, tokenID, keyID string) contract4competios.VerifiedOperationGrant {
-	body, err := json.Marshal(event)
-	if err != nil {
-		panic(err)
-	}
+	body, _ := json.Marshal(event) // an event JSON cannot carry is refused for its content
 	purpose, scope := contract4competios.GrantPurposeContestResultSubmit, contract4competios.GrantScopeContestResultSubmit
 	if event.Kind == contract4competios.LifecycleEventStarted {
 		purpose, scope = contract4competios.GrantPurposeContestStarted, contract4competios.GrantScopeContestStarted
