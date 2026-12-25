@@ -52,9 +52,11 @@ The release workflow contract is:
    project. No version plan, no version bump, no publish, no matter what else
    changed in the PR. CI enforces this: `nx release plan:check` fails the PR
    when a file under `libs/<family>/` changed and no plan names that package.
-   It cannot see a lockstep family's Go module (`<family>/*.go`, outside
-   `libs/`): a Go-only edit still needs a plan for the family's npm package,
-   or no Go tag is cut. There is no `none`
+   It cannot see a family's Go module (`<family>/`, outside `libs/`), so
+   `tools/go-version-plan` checks that half: a change to shipped Go, or to the
+   version of a sibling contract in `<family>/go.mod`, needs a plan for the
+   family's npm package, or no Go tag is cut. For a Go-only edit add
+   `--only-touched=false`, because Nx sees nothing to plan. There is no `none`
    bump (Nx rejects it). Changes to `*.spec.ts` / `*.test.ts` are ignored by
    the check (`release.versionPlans.ignorePatternsForPlanCheck` in `nx.json`),
    so test-only changes need no plan; any other change to a package, even a
@@ -108,6 +110,8 @@ this repo. The journey:
    equivalent of adding an Nx version plan; there is no separate plan file
    because there is no Nx project to plan against (Nx only ever discovers
    `libs/*/package.json`; a Go-only family's directory is invisible to it).
+   CI (`tools/go-version-plan`) fails the PR unless the version is higher
+   than on `main` and not tagged yet.
 3. Open one PR. CI builds/tests/vets the module same as any other Go family
    (`.github/workflows/ci.yml`'s `discover-go`/`go` jobs auto-discover every
    `<family>/go.mod`).
