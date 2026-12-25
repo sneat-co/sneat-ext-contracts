@@ -1,3 +1,11 @@
+## 0.2.4 (2026-12-25)
+
+### 🩹 Fixes
+
+- Transfer currencies must be three letters, the source and transfer contracts share ([1590b95](https://github.com/sneat-co/sneat-ext-contracts/commit/1590b95))
+  one set of due-date rules, and a general bill item without a period is refused
+  instead of causing a panic.
+
 ## 0.2.3 (2026-09-07)
 
 ### 🚀 Features

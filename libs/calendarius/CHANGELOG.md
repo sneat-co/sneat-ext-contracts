@@ -1,3 +1,11 @@
+## 0.31.1 (2026-12-25)
+
+### 🩹 Fixes
+
+- Validation names the first invalid field in declared order instead of a random ([1590b95](https://github.com/sneat-co/sneat-ext-contracts/commit/1590b95))
+  one, and the conformance suites report a provider that returns no occurrences
+  instead of panicking. No API change.
+
 ## 0.31.0 (2026-12-17)
 
 ### ⚠️  Breaking Changes
