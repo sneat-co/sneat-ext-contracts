@@ -62,10 +62,7 @@ type ManifestClosurePlanRequest struct {
 }
 
 func NewManifestClosurePlanRequest(payload ManifestClosurePlanRequestPayload) (ManifestClosurePlanRequest, error) {
-	digest, err := DigestManifestClosurePlanRequestPayload(payload)
-	if err != nil {
-		return ManifestClosurePlanRequest{}, err
-	}
+	digest, _ := DigestManifestClosurePlanRequestPayload(payload) // validation refuses a missing digest
 	request := ManifestClosurePlanRequest{
 		ProviderID: payload.ProviderID, AdapterID: payload.AdapterID, CommandID: payload.CommandID,
 		ParticipantID: payload.ParticipantID, ParticipantVersionID: payload.ParticipantVersionID,
@@ -164,10 +161,7 @@ type ClosurePlan struct {
 }
 
 func NewClosurePlan(payload ClosurePlanPayload) (ClosurePlan, error) {
-	digest, err := DigestClosurePlanPayload(payload)
-	if err != nil {
-		return ClosurePlan{}, err
-	}
+	digest, _ := DigestClosurePlanPayload(payload) // validation refuses a missing digest
 	plan := ClosurePlan{
 		ClosurePlanID: payload.ClosurePlanID, ProviderID: payload.ProviderID, AdapterID: payload.AdapterID,
 		ParticipantID: payload.ParticipantID, ParticipantVersionID: payload.ParticipantVersionID,
@@ -319,10 +313,7 @@ type CandidateClosureRetentionRequest struct {
 }
 
 func NewCandidateClosureRetentionRequest(payload CandidateClosureRetentionRequestPayload) (CandidateClosureRetentionRequest, error) {
-	digest, err := DigestCandidateClosureRetentionRequestPayload(payload)
-	if err != nil {
-		return CandidateClosureRetentionRequest{}, err
-	}
+	digest, _ := DigestCandidateClosureRetentionRequestPayload(payload) // validation refuses a missing digest
 	request := CandidateClosureRetentionRequest{
 		ProviderID: payload.ProviderID, AdapterID: payload.AdapterID, CommandID: payload.CommandID,
 		ParticipantID: payload.ParticipantID, ParticipantVersionID: payload.ParticipantVersionID,
@@ -453,10 +444,7 @@ type ArtifactPublicationRequest struct {
 }
 
 func NewArtifactPublicationRequest(payload ArtifactPublicationRequestPayload) (ArtifactPublicationRequest, error) {
-	digest, err := DigestArtifactPublicationRequestPayload(payload)
-	if err != nil {
-		return ArtifactPublicationRequest{}, err
-	}
+	digest, _ := DigestArtifactPublicationRequestPayload(payload) // validation refuses a missing digest
 	request := ArtifactPublicationRequest{
 		ProviderID: payload.ProviderID, AdapterID: payload.AdapterID, CommandID: payload.CommandID,
 		ParticipantID: payload.ParticipantID, ParticipantVersionID: payload.ParticipantVersionID,

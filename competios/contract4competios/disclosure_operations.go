@@ -46,10 +46,7 @@ type ArtifactDisclosureVerificationRequest struct {
 }
 
 func NewArtifactDisclosureVerificationRequest(payload ArtifactDisclosureVerificationRequestPayload) (ArtifactDisclosureVerificationRequest, error) {
-	digest, err := DigestArtifactDisclosureVerificationRequestPayload(payload)
-	if err != nil {
-		return ArtifactDisclosureVerificationRequest{}, err
-	}
+	digest, _ := DigestArtifactDisclosureVerificationRequestPayload(payload) // validation refuses a missing digest
 	request := ArtifactDisclosureVerificationRequest{
 		ProviderID: payload.ProviderID, AdapterID: payload.AdapterID, CommandID: payload.CommandID,
 		ParticipantID: payload.ParticipantID, ParticipantVersionID: payload.ParticipantVersionID,

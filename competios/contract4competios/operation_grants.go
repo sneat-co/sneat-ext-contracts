@@ -154,9 +154,6 @@ func ValidateOperationGrant(value OperationGrant) error {
 	if value.Issuer == "" || value.Subject == "" || value.Audience == "" || value.TokenType != GrantTokenTypeAccessJWT || value.Scope == "" || value.Purpose == "" || value.KeyID == "" || value.TokenID == "" || value.IssuedAt.IsZero() || value.NotBefore.IsZero() || value.ExpiresAt.IsZero() || value.NotBefore.Before(value.IssuedAt) || !value.ExpiresAt.After(value.NotBefore) || value.ProviderID == "" || value.AdapterID == "" || value.CommandID == "" || !validSHA256Digest(string(value.TypedPayloadDigest)) || value.TransportContentType == "" || !validSHA256Digest(string(value.RawTransportDigest)) || value.Method == "" || value.Resource == "" {
 		return ErrInvalidGrant
 	}
-	if !validGrantPurposeScope(value.Purpose, value.Scope) {
-		return ErrInvalidGrant
-	}
 	sourceFields := value.ParticipantID != "" || value.ParticipantVersionID != "" || value.RepositoryNodeID != "" || value.CommitOID != "" || value.ManifestPath != "" || value.ManifestEntryKind != "" || value.RawManifestBytesDigest != "" || value.ManifestByteLimit != 0 || value.ClosurePlanID != "" || value.ClosurePlanDigest != "" || value.CandidateTransferredBytesDigest != "" || value.PublicCandidateTransferredBytesDigest != "" || value.AggregateByteLimit != 0 || value.RetentionReceiptID != "" || value.ArtifactDigest != "" || value.DisclosureReceiptID != "" || value.DisclosureRequestDigest != ""
 	switch value.Purpose {
 	case GrantPurposeManifestClosurePlan:
@@ -184,6 +181,9 @@ func ValidateOperationGrant(value OperationGrant) error {
 			return ErrInvalidGrant
 		}
 	default:
+		return ErrInvalidGrant
+	}
+	if GrantScopeForPurpose(value.Purpose) != value.Scope {
 		return ErrInvalidGrant
 	}
 	return nil
@@ -243,10 +243,6 @@ func ValidateIssuedOperationGrantForRequest(value OperationGrant, request Operat
 
 func hasExecutionBinding(value OperationGrant) bool {
 	return value.CompetitionID != "" || value.ContestID != "" || value.RequestID != "" || value.ProviderInstanceID != ""
-}
-
-func validGrantPurposeScope(purpose GrantPurpose, scope GrantScope) bool {
-	return GrantScopeForPurpose(purpose) == scope && scope != ""
 }
 
 // GrantScopeForPurpose is the single contract mapping from an operation
@@ -336,19 +332,17 @@ func ValidateEventGrantForEvent(grant VerifiedOperationGrant, route OperationRou
 	if ValidateOperationGrant(value) != nil || ValidateExecutionEvent(event) != nil || validateRoute(value, route) != nil || value.ProviderID != event.ProviderID || value.AdapterID != event.AdapterID || value.CompetitionID != event.CompetitionID || value.ContestID != event.ContestID || value.RequestID != event.RequestID || value.ProviderInstanceID != event.ProviderInstanceID || value.CommandID != event.CommandID || value.TypedPayloadDigest != event.TypedPayloadDigest {
 		return ErrInvalidGrant
 	}
-	wantPurpose, wantScope := eventGrantPurpose(event.Kind)
-	if value.Purpose != wantPurpose || value.Scope != wantScope {
+	if value.Purpose != eventGrantPurpose(event.Kind) {
 		return ErrInvalidGrant
 	}
 	return nil
 }
 
-func eventGrantPurpose(kind LifecycleEventKind) (GrantPurpose, GrantScope) {
+// eventGrantPurpose returns the purpose that authorizes submitting an event of
+// a validated kind: a start, or any of the terminal kinds.
+func eventGrantPurpose(kind LifecycleEventKind) GrantPurpose {
 	if kind == LifecycleEventStarted {
-		return GrantPurposeContestStarted, GrantScopeContestStarted
+		return GrantPurposeContestStarted
 	}
-	if kind == LifecycleEventCompleted || kind == LifecycleEventFailed || kind == LifecycleEventCancelled {
-		return GrantPurposeContestResultSubmit, GrantScopeContestResultSubmit
-	}
-	return "", ""
+	return GrantPurposeContestResultSubmit
 }

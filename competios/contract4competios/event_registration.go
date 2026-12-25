@@ -371,12 +371,8 @@ func validEnrolmentPolicy(value EnrolmentPolicy) bool {
 }
 
 func validPayer(kind ParticipantKind, role EntryPayerRole) bool {
-	switch kind {
-	case ParticipantIndividual:
+	if kind == ParticipantIndividual {
 		return role == EntryPayerApplicant || role == EntryPayerGuardian
-	case ParticipantPair, ParticipantTeam:
-		return role == EntryPayerCaptain
-	default:
-		return false
 	}
+	return validParticipantKind(kind) && role == EntryPayerCaptain
 }
