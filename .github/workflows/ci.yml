@@ -123,163 +123,27 @@ jobs:
     with:
       working-directory: ${{ matrix.dir }}
 
-  listus-coverage:
-    name: listus 100% test coverage
+  # Every Go module holds 100% statement coverage, including any added later.
+  # Modules without statements pass.
+  go-coverage:
+    needs: discover-go
+    if: needs.discover-go.outputs.dirs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJson(needs.discover-go.outputs.dirs) }}
+    name: ${{ matrix.dir }} 100% test coverage
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: listus
+        working-directory: ${{ matrix.dir }}
     env:
       GOWORK: "off"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version-file: listus/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  trackus-coverage:
-    name: trackus 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: trackus
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: trackus/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  contactus-coverage:
-    name: contactus 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: contactus
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: contactus/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  media-coverage:
-    name: media 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: media
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: media/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  bookius-coverage:
-    name: bookius 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: bookius
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: bookius/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  eventius-coverage:
-    name: eventius 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: eventius
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: eventius/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  sportius-coverage:
-    name: sportius 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: sportius
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: sportius/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  chessraiders-coverage:
-    name: chessraiders 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: chessraiders
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: chessraiders/go.mod
-      - name: Test with 100% coverage
-        run: |
-          go test -count=1 -coverprofile=cover.out ./...
-          awk 'NR>1 && $NF==0 {print; bad=1} END{exit bad}' cover.out
-
-  gameboard-coverage:
-    name: gameboard 100% test coverage
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: gameboard
-    env:
-      GOWORK: "off"
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: gameboard/go.mod
+          go-version-file: ${{ matrix.dir }}/go.mod
       - name: Test with 100% coverage
         run: |
           go test -count=1 -coverprofile=cover.out ./...
@@ -308,7 +172,7 @@ jobs:
     # branch protection. This job only combines the results above.
     name: Required checks passed
     if: ${{ always() }}
-    needs: [nx, tier-coherence, discover-go, go, listus-coverage, trackus-coverage, contactus-coverage, media-coverage, bookius-coverage, eventius-coverage, sportius-coverage, chessraiders-coverage, gameboard-coverage, release-candidate-policy]
+    needs: [nx, tier-coherence, discover-go, go, go-coverage, release-candidate-policy]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
@@ -319,15 +183,7 @@ jobs:
           DISCOVER_GO_RESULT: ${{ needs.discover-go.result }}
           GO_DIRS: ${{ needs.discover-go.outputs.dirs }}
           GO_RESULT: ${{ needs.go.result }}
-          LISTUS_COVERAGE_RESULT: ${{ needs.listus-coverage.result }}
-          TRACKUS_COVERAGE_RESULT: ${{ needs.trackus-coverage.result }}
-          CONTACTUS_COVERAGE_RESULT: ${{ needs.contactus-coverage.result }}
-          MEDIA_COVERAGE_RESULT: ${{ needs.media-coverage.result }}
-          BOOKIUS_COVERAGE_RESULT: ${{ needs.bookius-coverage.result }}
-          EVENTIUS_COVERAGE_RESULT: ${{ needs.eventius-coverage.result }}
-          SPORTIUS_COVERAGE_RESULT: ${{ needs.sportius-coverage.result }}
-          CHESSRAIDERS_COVERAGE_RESULT: ${{ needs.chessraiders-coverage.result }}
-          GAMEBOARD_COVERAGE_RESULT: ${{ needs.gameboard-coverage.result }}
+          GO_COVERAGE_RESULT: ${{ needs.go-coverage.result }}
           RELEASE_CANDIDATE_POLICY_RESULT: ${{ needs.release-candidate-policy.result }}
         run: |
           set -eu
@@ -342,15 +198,6 @@ jobs:
           require_success "Nx lint, test, and build" "$NX_RESULT"
           require_success "Tier coherence" "$TIER_COHERENCE_RESULT"
           require_success "Go module discovery" "$DISCOVER_GO_RESULT"
-          require_success "Listus 100% test coverage" "$LISTUS_COVERAGE_RESULT"
-          require_success "Trackus 100% test coverage" "$TRACKUS_COVERAGE_RESULT"
-          require_success "Contactus 100% test coverage" "$CONTACTUS_COVERAGE_RESULT"
-          require_success "Media 100% test coverage" "$MEDIA_COVERAGE_RESULT"
-          require_success "Bookius 100% test coverage" "$BOOKIUS_COVERAGE_RESULT"
-          require_success "Eventius 100% test coverage" "$EVENTIUS_COVERAGE_RESULT"
-          require_success "Sportius 100% test coverage" "$SPORTIUS_COVERAGE_RESULT"
-          require_success "Chessraiders 100% test coverage" "$CHESSRAIDERS_COVERAGE_RESULT"
-          require_success "Gameboard 100% test coverage" "$GAMEBOARD_COVERAGE_RESULT"
           require_success "Release candidate policy" "$RELEASE_CANDIDATE_POLICY_RESULT"
 
           if [ "$GO_DIRS" = "[]" ]; then
@@ -360,6 +207,10 @@ jobs:
           fi
           if [ "$GO_RESULT" != "$expected_go_result" ]; then
             echo "Required check 'Go module matrix' concluded: $GO_RESULT; expected $expected_go_result" >&2
+            exit 1
+          fi
+          if [ "$GO_COVERAGE_RESULT" != "$expected_go_result" ]; then
+            echo "Required check 'Go 100% coverage matrix' concluded: $GO_COVERAGE_RESULT; expected $expected_go_result" >&2
             exit 1
           fi
 
