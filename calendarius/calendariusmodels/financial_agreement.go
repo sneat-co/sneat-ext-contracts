@@ -3,9 +3,9 @@ package calendariusmodels
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -168,13 +168,14 @@ type FinancialAgreementFact struct {
 }
 
 func (f FinancialAgreementFact) Validate() error {
-	for name, value := range map[string]string{
-		"ownerSpaceID": f.OwnerSpaceID, "reportingSpaceID": f.ReportingSpaceID,
-		"agreementID": f.AgreementID, "enrollmentID": f.EnrollmentID, "happeningID": f.HappeningID,
-	} {
-		if err := validateFinancialCommitmentID(name, value); err != nil {
-			return err
-		}
+	if err := validateFinancialCommitmentIDs(
+		namedID{"ownerSpaceID", f.OwnerSpaceID},
+		namedID{"reportingSpaceID", f.ReportingSpaceID},
+		namedID{"agreementID", f.AgreementID},
+		namedID{"enrollmentID", f.EnrollmentID},
+		namedID{"happeningID", f.HappeningID},
+	); err != nil {
+		return err
 	}
 	if f.Revision < 1 || f.Revision > MaxJavaScriptSafeInteger ||
 		f.TermsRevision < 1 || f.TermsRevision > f.Revision || !validAgreementState(f.State) {
@@ -183,8 +184,7 @@ func (f FinancialAgreementFact) Validate() error {
 	if f.ReportingSpaceSide != FinancialAgreementSidePayer && f.ReportingSpaceSide != FinancialAgreementSideReceiver {
 		return fmt.Errorf("reportingSpaceSide is invalid")
 	}
-	if !validISODate(f.EffectiveFromISO) || !validOptionalISODate(f.EffectiveToISO) ||
-		(f.EffectiveToISO != "" && f.EffectiveToISO < f.EffectiveFromISO) {
+	if !validISOPeriod(f.EffectiveFromISO, f.EffectiveToISO) {
 		return fmt.Errorf("agreement effective dates are invalid")
 	}
 	if err := f.AcceptedPrice.Validate(); err != nil {
@@ -197,17 +197,19 @@ func (f FinancialAgreementFact) Validate() error {
 	if err := validateAgreementShares(total, f.Payers, f.Receivers); err != nil {
 		return err
 	}
-	if err := validateReportingSpaceSide(f.ReportingSpaceID, f.ReportingSpaceSide, f.Payers, f.Receivers); err != nil {
-		return err
-	}
+	// validateAgreementShares proved every party unique across both sides, so
+	// the reporting Space has at most one share.
 	reportingShares := f.Payers
 	if f.ReportingSpaceSide == FinancialAgreementSideReceiver {
 		reportingShares = f.Receivers
 	}
-	for _, share := range reportingShares {
-		if share.Party.Kind == FinancialPartyKindSpace && share.Party.SpaceID == f.ReportingSpaceID && share.AmountMinor != f.ReportingAmountMinor {
-			return fmt.Errorf("reporting amount does not equal the reporting Space party share")
-		}
+	reportingSpace := FinancialPartyRef{Kind: FinancialPartyKindSpace, SpaceID: f.ReportingSpaceID}
+	reportingShare := slices.IndexFunc(reportingShares, func(share FinancialPartyShare) bool { return share.Party == reportingSpace })
+	if reportingShare < 0 {
+		return fmt.Errorf("reporting Space is not an explicit party on its reported side")
+	}
+	if reportingShares[reportingShare].AmountMinor != f.ReportingAmountMinor {
+		return fmt.Errorf("reporting amount does not equal the reporting Space party share")
 	}
 	if err := validateAttributions(f.ReportingAmountMinor, "contactAttributions", f.ContactAttributions); err != nil {
 		return err
@@ -218,36 +220,29 @@ func (f FinancialAgreementFact) Validate() error {
 	if f.Confirmations == nil {
 		return fmt.Errorf("confirmations must be a non-nil array")
 	}
-	if len(f.Confirmations) > len(f.Payers)+len(f.Receivers) {
+	shares := slices.Concat(f.Payers, f.Receivers)
+	if len(f.Confirmations) > len(shares) {
 		return fmt.Errorf("confirmations exceed agreement parties")
 	}
-	parties := map[string]struct{}{}
-	for _, side := range [][]FinancialPartyShare{f.Payers, f.Receivers} {
-		for _, share := range side {
-			parties[partyKey(share.Party)] = struct{}{}
-		}
-	}
-	seen := map[string]struct{}{}
+	// The value tells whether the party has unrevoked evidence.
+	confirmed := map[FinancialPartyRef]bool{}
 	for i, confirmation := range f.Confirmations {
 		if err := confirmation.Validate(f.TermsRevision); err != nil {
 			return fmt.Errorf("confirmations[%d]: %w", i, err)
 		}
-		key := partyKey(confirmation.Party)
-		if _, exists := parties[key]; !exists {
+		party := confirmation.Party
+		if !slices.ContainsFunc(shares, func(share FinancialPartyShare) bool { return share.Party == party }) {
 			return fmt.Errorf("confirmations[%d] references a nonparty", i)
 		}
-		if _, exists := seen[key]; exists {
+		if _, exists := confirmed[party]; exists {
 			return fmt.Errorf("confirmations contains duplicate party")
 		}
-		seen[key] = struct{}{}
+		confirmed[party] = confirmation.RevokedAt == ""
 	}
 	if f.State == FinancialAgreementStateConfirmed {
-		for _, side := range [][]FinancialPartyShare{f.Payers, f.Receivers} {
-			for _, share := range side {
-				_, exists := seen[partyKey(share.Party)]
-				if !exists || confirmationRevoked(f.Confirmations, share.Party) {
-					return fmt.Errorf("confirmed agreement lacks active evidence for every party")
-				}
+		for _, share := range shares {
+			if !confirmed[share.Party] {
+				return fmt.Errorf("confirmed agreement lacks active evidence for every party")
 			}
 		}
 	}
@@ -255,15 +250,6 @@ func (f FinancialAgreementFact) Validate() error {
 		return fmt.Errorf("recorded external agreement must disclose provenance")
 	}
 	return nil
-}
-
-func confirmationRevoked(confirmations []FinancialConfirmation, party FinancialPartyRef) bool {
-	for _, confirmation := range confirmations {
-		if partyKey(confirmation.Party) == partyKey(party) {
-			return confirmation.RevokedAt != ""
-		}
-	}
-	return false
 }
 
 func validAgreementState(state string) bool {
@@ -276,13 +262,11 @@ func validAgreementState(state string) bool {
 	}
 }
 
-func partyKey(p FinancialPartyRef) string { return p.Kind + "\x00" + p.SpaceID + "\x00" + p.ContactID }
-
 func validateAgreementShares(total int64, payers, receivers []FinancialPartyShare) error {
 	if len(payers) == 0 || len(receivers) == 0 || len(payers) > MaxFinancialAgreementParties || len(receivers) > MaxFinancialAgreementParties {
 		return fmt.Errorf("payer and receiver parties are required and bounded")
 	}
-	seen := map[string]struct{}{}
+	seen := map[FinancialPartyRef]struct{}{}
 	for _, side := range []struct {
 		name string
 		rows []FinancialPartyShare
@@ -292,11 +276,10 @@ func validateAgreementShares(total int64, payers, receivers []FinancialPartyShar
 			if err := row.Party.Validate(); err != nil {
 				return fmt.Errorf("%s: %w", side.name, err)
 			}
-			key := partyKey(row.Party)
-			if _, exists := seen[key]; exists {
+			if _, exists := seen[row.Party]; exists {
 				return fmt.Errorf("financial party appears more than once")
 			}
-			seen[key] = struct{}{}
+			seen[row.Party] = struct{}{}
 			if row.AmountMinor < 1 || row.AmountMinor > total-allocated {
 				return fmt.Errorf("%s shares do not conserve the agreement total", side.name)
 			}
@@ -309,45 +292,47 @@ func validateAgreementShares(total int64, payers, receivers []FinancialPartyShar
 	return nil
 }
 
-func validateReportingSpaceSide(spaceID, side string, payers, receivers []FinancialPartyShare) error {
-	contains := func(rows []FinancialPartyShare) bool {
-		for _, row := range rows {
-			if row.Party.Kind == FinancialPartyKindSpace && row.Party.SpaceID == spaceID {
-				return true
-			}
-		}
-		return false
+func validateAttributions(total int64, name string, rows []FinancialAttribution) error {
+	allocated := int64(0)
+	if err := validateAttributionRows(name, rows, func(row FinancialAttribution) (string, bool) {
+		valid := row.AmountMinor >= 1 && row.AmountMinor <= total-allocated
+		allocated += row.AmountMinor
+		return row.ID, valid
+	}, "amount is"); err != nil {
+		return err
 	}
-	onPayer, onReceiver := contains(payers), contains(receivers)
-	if onPayer && onReceiver {
-		return fmt.Errorf("same reporting Space on both sides is internal movement")
-	}
-	if side == FinancialAgreementSidePayer && !onPayer || side == FinancialAgreementSideReceiver && !onReceiver {
-		return fmt.Errorf("reporting Space is not an explicit party on its reported side")
+	if len(rows) > 0 && allocated != total {
+		return fmt.Errorf("%s does not conserve the reporting amount", name)
 	}
 	return nil
 }
 
-func validateAttributions(total int64, name string, rows []FinancialAttribution) error {
+func validateAttributionWeights(name string, rows []FinancialAttributionWeight) error {
+	return validateAttributionRows(name, rows, func(row FinancialAttributionWeight) (string, bool) {
+		return row.ID, row.Shares >= 1 && row.Shares <= MaxJavaScriptSafeInteger
+	}, "shares are")
+}
+
+// validateAttributionRows checks a bounded list of uniquely identified rows.
+// describe returns a row's ID and whether its value, named by subject in the
+// error, is in range; validation stops at the first invalid row.
+func validateAttributionRows[T any](name string, rows []T, describe func(T) (id string, valid bool), subject string) error {
 	if len(rows) > MaxFinancialAgreementParties {
 		return fmt.Errorf("%s exceeds maximum", name)
 	}
-	seen, allocated := map[string]struct{}{}, int64(0)
+	seen := make(map[string]struct{}, len(rows))
 	for _, row := range rows {
-		if err := validateFinancialCommitmentID(name+".id", row.ID); err != nil {
+		id, valid := describe(row)
+		if err := validateFinancialCommitmentID(name+".id", id); err != nil {
 			return err
 		}
-		if _, exists := seen[row.ID]; exists {
+		if _, exists := seen[id]; exists {
 			return fmt.Errorf("%s has duplicate ID", name)
 		}
-		seen[row.ID] = struct{}{}
-		if row.AmountMinor < 1 || row.AmountMinor > total-allocated {
-			return fmt.Errorf("%s amount is invalid", name)
+		seen[id] = struct{}{}
+		if !valid {
+			return fmt.Errorf("%s %s invalid", name, subject)
 		}
-		allocated += row.AmountMinor
-	}
-	if len(rows) > 0 && allocated != total {
-		return fmt.Errorf("%s does not conserve the reporting amount", name)
 	}
 	return nil
 }
@@ -356,36 +341,15 @@ func validatePartyWeights(name string, rows []FinancialPartyWeight) error {
 	if len(rows) == 0 || len(rows) > MaxFinancialAgreementParties {
 		return fmt.Errorf("%s are required and bounded", name)
 	}
-	seen := map[string]struct{}{}
+	seen := map[FinancialPartyRef]struct{}{}
 	for _, row := range rows {
 		if err := row.Party.Validate(); err != nil {
 			return err
 		}
-		key := partyKey(row.Party)
-		if _, exists := seen[key]; exists {
+		if _, exists := seen[row.Party]; exists {
 			return fmt.Errorf("%s has a duplicate party", name)
 		}
-		seen[key] = struct{}{}
-		if row.Shares < 1 || row.Shares > MaxJavaScriptSafeInteger {
-			return fmt.Errorf("%s shares are invalid", name)
-		}
-	}
-	return nil
-}
-
-func validateAttributionWeights(name string, rows []FinancialAttributionWeight) error {
-	if len(rows) > MaxFinancialAgreementParties {
-		return fmt.Errorf("%s exceeds maximum", name)
-	}
-	seen := map[string]struct{}{}
-	for _, row := range rows {
-		if err := validateFinancialCommitmentID(name+".id", row.ID); err != nil {
-			return err
-		}
-		if _, exists := seen[row.ID]; exists {
-			return fmt.Errorf("%s has duplicate ID", name)
-		}
-		seen[row.ID] = struct{}{}
+		seen[row.Party] = struct{}{}
 		if row.Shares < 1 || row.Shares > MaxJavaScriptSafeInteger {
 			return fmt.Errorf("%s shares are invalid", name)
 		}
@@ -436,7 +400,7 @@ func (q FinancialAgreementQuery) Validate() error {
 }
 
 func validateAgreementCursor(cursor string) error {
-	if len(cursor) > MaxFinancialAgreementCursorBytes || !utf8.ValidString(cursor) || strings.TrimSpace(cursor) != cursor || strings.ContainsAny(cursor, "\r\n") {
+	if !validCursor(cursor, MaxFinancialAgreementCursorBytes) {
 		return fmt.Errorf("agreement cursor is invalid")
 	}
 	return nil
@@ -509,14 +473,16 @@ type SaveFinancialAgreementRequest struct {
 }
 
 func (r SaveFinancialAgreementRequest) Validate() error {
-	for name, value := range map[string]string{
-		"ownerSpaceID": r.OwnerSpaceID, "reportingSpaceID": r.ReportingSpaceID,
-		"agreementID": r.AgreementID, "enrollmentID": r.EnrollmentID,
-		"happeningID": r.HappeningID, "priceID": r.PriceID, "operationID": r.OperationID,
-	} {
-		if err := validateFinancialCommitmentID(name, value); err != nil {
-			return err
-		}
+	if err := validateFinancialCommitmentIDs(
+		namedID{"ownerSpaceID", r.OwnerSpaceID},
+		namedID{"reportingSpaceID", r.ReportingSpaceID},
+		namedID{"agreementID", r.AgreementID},
+		namedID{"enrollmentID", r.EnrollmentID},
+		namedID{"happeningID", r.HappeningID},
+		namedID{"priceID", r.PriceID},
+		namedID{"operationID", r.OperationID},
+	); err != nil {
+		return err
 	}
 	if r.ExpectedRevision < 0 || r.ExpectedRevision > MaxJavaScriptSafeInteger || r.ExpectedPriceRevision < 0 ||
 		r.ExpectedPriceRevision > MaxJavaScriptSafeInteger || r.Quantity < 1 || r.Quantity > MaxJavaScriptSafeInteger {
@@ -528,8 +494,7 @@ func (r SaveFinancialAgreementRequest) Validate() error {
 	if r.ReportingSpaceSide != FinancialAgreementSidePayer && r.ReportingSpaceSide != FinancialAgreementSideReceiver {
 		return fmt.Errorf("reportingSpaceSide is invalid")
 	}
-	if !validISODate(r.EffectiveFromISO) || !validOptionalISODate(r.EffectiveToISO) ||
-		(r.EffectiveToISO != "" && r.EffectiveToISO < r.EffectiveFromISO) || len(r.Reason) > 500 {
+	if !validISOPeriod(r.EffectiveFromISO, r.EffectiveToISO) || len(r.Reason) > 500 {
 		return fmt.Errorf("agreement dates or reason are invalid")
 	}
 	if err := validatePartyWeights("payers", r.Payers); err != nil {
@@ -538,20 +503,19 @@ func (r SaveFinancialAgreementRequest) Validate() error {
 	if err := validatePartyWeights("receivers", r.Receivers); err != nil {
 		return err
 	}
-	seenParties := map[string]string{}
+	seenParties := map[FinancialPartyRef]string{}
 	for _, side := range []struct {
 		name string
 		rows []FinancialPartyWeight
 	}{{FinancialAgreementSidePayer, r.Payers}, {FinancialAgreementSideReceiver, r.Receivers}} {
 		for _, row := range side.rows {
-			key := partyKey(row.Party)
-			if existingSide, exists := seenParties[key]; exists {
+			if existingSide, exists := seenParties[row.Party]; exists {
 				return fmt.Errorf("financial party appears on both %s and %s sides", existingSide, side.name)
 			}
-			seenParties[key] = side.name
+			seenParties[row.Party] = side.name
 		}
 	}
-	reportingSide, exists := seenParties[partyKey(FinancialPartyRef{Kind: FinancialPartyKindSpace, SpaceID: r.ReportingSpaceID})]
+	reportingSide, exists := seenParties[FinancialPartyRef{Kind: FinancialPartyKindSpace, SpaceID: r.ReportingSpaceID}]
 	if !exists || reportingSide != r.ReportingSpaceSide {
 		return fmt.Errorf("reporting Space is not an explicit party on its reported side")
 	}
@@ -578,13 +542,13 @@ type ConfirmFinancialAgreementRequest struct {
 }
 
 func (r ConfirmFinancialAgreementRequest) Validate() error {
-	for name, value := range map[string]string{
-		"reportingSpaceID": r.ReportingSpaceID, "ownerSpaceID": r.OwnerSpaceID,
-		"agreementID": r.AgreementID, "operationID": r.OperationID,
-	} {
-		if err := validateFinancialCommitmentID(name, value); err != nil {
-			return err
-		}
+	if err := validateFinancialCommitmentIDs(
+		namedID{"reportingSpaceID", r.ReportingSpaceID},
+		namedID{"ownerSpaceID", r.OwnerSpaceID},
+		namedID{"agreementID", r.AgreementID},
+		namedID{"operationID", r.OperationID},
+	); err != nil {
+		return err
 	}
 	if r.ExpectedRevision < 1 || r.ExpectedRevision > MaxJavaScriptSafeInteger ||
 		r.TermsRevision < 1 || r.TermsRevision > r.ExpectedRevision {
