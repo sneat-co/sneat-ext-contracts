@@ -10,7 +10,7 @@ toolchain go1.27.5
 
 require (
 	github.com/dal-go/dalgo v0.105.6
-	github.com/sneat-co/sneat-go-core v0.93.2
+	github.com/sneat-co/sneat-go-core v0.93.3
 	github.com/sneat-co/sneat-go-core/convospec v0.1.3
 )
 
