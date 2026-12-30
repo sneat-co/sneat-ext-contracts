@@ -1,5 +1,5 @@
 import { IByUser, timestamp } from '@sneat/dto';
-import { IHappeningSlot } from './happening';
+import { IDateTime, IHappeningSlot } from './happening';
 
 export interface ICancellation {
   /** A Firestore timestamp as stored; an ISO 8601 string where a client materializes it. */
@@ -72,12 +72,48 @@ export interface IHappeningAdjustment {
   readonly slots: Readonly<Record<string, ISlotAdjustment>>;
 }
 
+/** An occurrence moved here from another local date. */
+export interface IMovedHere {
+  readonly happeningID: string;
+  readonly slotID: string;
+  /** YYYY-MM-DD in the slot's time zone. Stays the same when moved or canceled. */
+  readonly originalDate: string;
+  /**
+   * Local YYYY-MM-DD and HH:MM. The date matches the containing day record.
+   * An ambiguous start in a clock fold denotes the earlier instant.
+   */
+  readonly start: Required<IDateTime>;
+  /**
+   * Local YYYY-MM-DD and HH:MM. The date may be later if the slot crosses midnight.
+   * If the end falls in a clock fold, the exact instant is the resolved start
+   * plus the elapsed duration recorded on the original day's slot adjustment.
+   */
+  readonly end: Required<IDateTime>;
+  /** The slot's IANA time zone. */
+  readonly timeZone: string;
+  /** Present when canceled at the moved time. */
+  readonly canceled?: true;
+}
+
+/** A calendar day normalized for consumers, with an empty adjustment map when absent in storage. */
 export interface ICalendarDayBrief {
   /** Legacy clients may materialize these; the persisted DBO is keyed by date. */
   readonly spaceID?: string;
   readonly date?: string;
   readonly happeningIDs?: string[];
   readonly happeningAdjustments: Readonly<Record<string, IHappeningAdjustment>>;
+  /**
+   * Cross-day moves into this day, unique by (happeningID, slotID, originalDate).
+   * The original day's slot adjustment suppresses the occurrence at its old time.
+   * Moving again removes the entry from its previous destination. Changes within
+   * the original day, including moves back to it, use only happeningAdjustments.
+   */
+  readonly movedHere?: readonly IMovedHere[];
 }
 
+/** A calendar day DBO after normalization. */
 export type ICalendarDayDbo = ICalendarDayBrief;
+
+/** A raw calendar day snapshot. A destination-only day may omit happeningAdjustments. */
+export type ICalendarDaySnapshot = Omit<ICalendarDayDbo, 'happeningAdjustments'> &
+  Partial<Pick<ICalendarDayDbo, 'happeningAdjustments'>>;
