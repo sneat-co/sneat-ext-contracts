@@ -164,6 +164,8 @@ func TestValidateOccurrenceStart(t *testing.T) {
 	newYork, _ := time.LoadLocation("America/New_York")
 	for name, start := range map[string]time.Time{
 		"zero":        {},
+		"year zero":   time.Date(0, time.May, 1, 9, 0, 0, 0, time.UTC),
+		"five digits": time.Date(10000, time.May, 1, 9, 0, 0, 0, time.UTC),
 		"seconds":     time.Date(2026, time.May, 1, 9, 0, 1, 0, newYork),
 		"nanos":       time.Date(2026, time.May, 1, 9, 0, 0, 5, newYork),
 		"fold second": time.Date(2026, time.November, 1, 6, 30, 0, 0, time.UTC), // 01:30 EST
@@ -179,6 +181,55 @@ func TestValidateOccurrenceStart(t *testing.T) {
 		if err := ValidateOccurrenceStart(start, newYork); err != nil {
 			t.Errorf("%s: error = %v", name, err)
 		}
+	}
+	// The date is persisted in the slot's zone, where the year can differ.
+	tokyo, _ := time.LoadLocation("Asia/Tokyo")
+	utcLastYear := time.Date(9999, time.December, 31, 23, 0, 0, 0, time.UTC)
+	if err := ValidateOccurrenceStart(utcLastYear, tokyo); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("local five-digit year: error = %v", err)
+	}
+	for _, year := range []int{1, 9999} {
+		if err := ValidateOccurrenceStart(time.Date(year, time.January, 1, 0, 1, 0, 0, time.UTC), time.UTC); err != nil {
+			t.Errorf("representable year %d: error = %v", year, err)
+		}
+	}
+}
+
+func TestValidateOccurrenceStartUsesSlotLocalSeconds(t *testing.T) {
+	dublin, err := time.LoadLocation("Europe/Dublin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	localMinute := time.Date(1900, time.January, 2, 12, 0, 0, 0, dublin)
+	if utc := localMinute.UTC().Format(time.RFC3339); utc != "1900-01-02T12:25:21Z" {
+		t.Fatalf("test fixture: UTC start = %s", utc)
+	}
+	// An exact UTC minute is between local minutes under Dublin's old offset.
+	utcMinute := localMinute.UTC().Truncate(time.Minute)
+	for _, representation := range []*time.Location{time.UTC, dublin} {
+		if err := ValidateOccurrenceStart(localMinute.In(representation), dublin); err != nil {
+			t.Errorf("local minute expressed in %s: %v", representation, err)
+		}
+		if err := ValidateOccurrenceStart(utcMinute.In(representation), dublin); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("unaligned instant expressed in %s: error = %v, want ErrInvalidRecurringRequest", representation, err)
+		}
+	}
+}
+
+func TestValidateOccurrenceEnd(t *testing.T) {
+	dublin, err := time.LoadLocation("Europe/Dublin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := time.Date(2026, time.October, 25, 0, 30, 0, 0, time.UTC)
+	for _, end := range []time.Time{first, first.Add(time.Hour)} {
+		if err := ValidateOccurrenceEnd(end, dublin); err != nil {
+			t.Errorf("fold end %v: %v", end, err)
+		}
+	}
+	last := time.Date(9999, time.December, 31, 23, 30, 0, 0, dublin)
+	if err := ValidateOccurrenceEnd(last.Add(time.Hour), dublin); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("unrepresentable end: error = %v, want ErrInvalidRecurringRequest", err)
 	}
 }
 
