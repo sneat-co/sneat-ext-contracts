@@ -37,10 +37,9 @@ type RecurringHappeningsFacade interface {
 	// for legacy slots without one (empty = UTC). An invalid stored or
 	// fallback zone is an error, never a silent UTC. Per-date adjustments are
 	// honoured: cancelled occurrences are returned with Cancelled=true, and
-	// rescheduled ones carry their moved Start/End with Rescheduled=true. A
-	// stored per-date move further than
-	// calendariusmodels.OccurrenceRescheduleMaxShift keeps the original date
-	// with the adjusted time, so an occurrence never silently disappears.
+	// rescheduled ones carry their exact moved Start/End with Rescheduled=true,
+	// regardless of distance from their OriginalStart. They are returned once,
+	// with the original LocalDate, when their moved start is in the range.
 	// Wall-clock times are kept across DST changes; a time in a DST gap moves
 	// forward and an ambiguous time takes the earlier instant
 	// (calendariusmodels.ResolveLocalTime).
@@ -98,19 +97,21 @@ type RecurringScheduleFacade interface {
 	) (calendariusmodels.RecurringHappeningMutation, error)
 
 	// CancelOccurrence cancels one occurrence identified by its ORIGINAL local
-	// date in the slot's time zone.
+	// date in the slot's time zone. A rescheduled occurrence remains at its
+	// moved time and is marked cancelled there.
 	CancelOccurrence(
 		ctx context.Context,
 		userID, spaceID, happeningID, slotID, localDate, reason, requestID string,
 	) error
 
 	// RescheduleOccurrence moves one occurrence (identified by its original
-	// local date) to newStart, keeping its duration. The move is limited to
-	// calendariusmodels.OccurrenceRescheduleMaxShift; rescheduling a cancelled
-	// occurrence reinstates it at the new time. newStart is kept with minute
-	// precision as local time in the slot's zone: an instant with seconds, or
-	// the later instant of an ambiguous fall-back local time, is rejected with
-	// ErrInvalidRecurringRequest (calendariusmodels.ValidateOccurrenceStart).
+	// local date) to newStart, keeping its duration. There is no limit on the
+	// distance from the original start. Rescheduling a cancelled occurrence
+	// reinstates it at the new time. newStart must be a nonzero whole local
+	// minute in the slot's zone, in years 0001..9999. The later instant of an
+	// ambiguous fall-back start is rejected with ErrInvalidRecurringRequest
+	// (calendariusmodels.ValidateOccurrenceStart). The end is the resolved
+	// start plus the occurrence's elapsed duration, including through a fold.
 	RescheduleOccurrence(
 		ctx context.Context,
 		userID, spaceID, happeningID, slotID, localDate string,

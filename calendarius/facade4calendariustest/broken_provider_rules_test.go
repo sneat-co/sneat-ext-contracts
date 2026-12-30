@@ -181,10 +181,22 @@ var corruptions = []struct {
 	}},
 	{"recurring", "RescheduleRejectsUnstorableStarts", []corruption{
 		{"Expand", 0, "dropped", "fold reschedule = "},
+		{"Expand", 0, "0.End", "fold reschedule = "},
 	}},
 	{"recurring", "MoveIntoWindowThenCancel", []corruption{
 		{"Expand", 0, "dropped", "moved-in occurrences = "},
 		{"Expand", 1, "dropped", "cancel after reschedule = "},
+	}},
+	{"recurring", "LongMovesUseExactStartAndPreserveOriginalIdentity", []corruption{
+		{"Expand", 0, "dropped", "want 1 moved occurrences"},
+		{"Expand", 0, "0.LocalDate=2027-01-19", "moved occurrences = "},
+		{"Expand", 1, "", "moved start at the exclusive end of the range:"},
+		{"Expand", 2, "", "moved occurrence still expands at its original start:"},
+		{"Expand", 3, "0.LocalDate=2026-10-22", "range spanning original and destination contains 2 copies"},
+		{"Expand", 4, "dropped", "want 2 moved occurrences"},
+		{"Expand", 5, "0.Cancelled", "moved occurrences = "},
+		{"Expand", 6, "0.Start", "moved occurrences = "},
+		{"Expand", 7, "0.LocalDate=2026-10-22", "moved occurrences = "},
 	}},
 	{"recurring", "MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", []corruption{
 		{"Expand", 0, "0.Cancelled", "refused writes changed the occurrence:"},
