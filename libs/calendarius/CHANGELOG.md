@@ -1,3 +1,17 @@
+## 0.32.0 (2026-12-30)
+
+### ⚠️  Breaking Changes
+
+- Expose incoming recurring moves on the destination calendar day with their ([abe3f33](https://github.com/sneat-co/sneat-ext-contracts/commit/abe3f33))
+  original identity, effective local times, time zone and cancellation state.
+  Go providers accept moves at any distance and expand each moved occurrence at
+  its exact effective start. The former reschedule limit constant remains
+  available for source compatibility.
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok
+
 ## 0.31.1 (2026-12-25)
 
 ### 🩹 Fixes

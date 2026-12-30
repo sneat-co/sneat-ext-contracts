@@ -1,18 +1,14 @@
 {
   "schemaVersion": 1,
-  "reviewedSource": "9d5572d87be054b404ee9c351e7100bc774a4bf7",
+  "reviewedSource": "2380bee781f4efeadcbb192f4fb08216d4c52ff0",
   "plans": [
     {
-      "path": ".nx/version-plans/calendarius-validation-order.md",
-      "sha256": "863dbe6beb10c51bfacfd972013cbf51fd6a29b7552b8d5cc3bef8a41350b9b7"
+      "path": ".nx/version-plans/calendarius-moved-occurrences.md",
+      "sha256": "033fd439c3c31e820c2e66f915f85dd330669b8437ee8f07cdbe3fc69b66d8ed"
     },
     {
-      "path": ".nx/version-plans/debtus-splitus-validation.md",
-      "sha256": "bc508c72dccca4fd91838f15356ea6781f366da95d76ab7cc73891551a55797d"
-    },
-    {
-      "path": ".nx/version-plans/eventius-follows-calendarius.md",
-      "sha256": "34b9989609b19ba14542601bfd141dd3c720c9eccd3ab40744da67e97679f880"
+      "path": ".nx/version-plans/eventius-calendarius-peer.md",
+      "sha256": "2fd691794d0ff069c014776d4501d8740fc5cf0b2160f9b8de23288cee01bf31"
     }
   ],
   "releases": [
@@ -22,19 +18,9 @@
       "package": "@sneat/extension-calendarius-contract",
       "manifestPath": "libs/calendarius/package.json",
       "changelogPath": "libs/calendarius/CHANGELOG.md",
-      "version": "0.31.1",
-      "npmTag": "calendarius-contract-v0.31.1",
-      "siblingGoTag": "calendarius/v0.31.1"
-    },
-    {
-      "family": "debtus",
-      "project": "debtus-contract",
-      "package": "@sneat/extension-debtus-contract",
-      "manifestPath": "libs/debtus/package.json",
-      "changelogPath": "libs/debtus/CHANGELOG.md",
-      "version": "0.2.5",
-      "npmTag": "debtus-contract-v0.2.5",
-      "siblingGoTag": "debtus/v0.2.5"
+      "version": "0.32.0",
+      "npmTag": "calendarius-contract-v0.32.0",
+      "siblingGoTag": "calendarius/v0.32.0"
     },
     {
       "family": "eventius",
@@ -42,19 +28,9 @@
       "package": "@sneat/extension-eventius-contract",
       "manifestPath": "libs/eventius/package.json",
       "changelogPath": "libs/eventius/CHANGELOG.md",
-      "version": "0.0.12",
-      "npmTag": "eventius-contract-v0.0.12",
-      "siblingGoTag": "eventius/v0.0.12"
-    },
-    {
-      "family": "splitus",
-      "project": "splitus-contract",
-      "package": "@sneat/extension-splitus-contract",
-      "manifestPath": "libs/splitus/package.json",
-      "changelogPath": "libs/splitus/CHANGELOG.md",
-      "version": "0.2.4",
-      "npmTag": "splitus-contract-v0.2.4",
-      "siblingGoTag": "splitus/v0.2.4"
+      "version": "0.0.13",
+      "npmTag": "eventius-contract-v0.0.13",
+      "siblingGoTag": "eventius/v0.0.13"
     }
   ]
 }
