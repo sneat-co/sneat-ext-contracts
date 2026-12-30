@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from 'vitest';
-import { ICalendarDayBrief, ISlotAdjustment, ISlotReservation } from './dto-calendar-day';
+import { ICalendarDayBrief, ICalendarDayDbo, ICalendarDaySnapshot, IMovedHere, ISlotAdjustment, ISlotReservation } from './dto-calendar-day';
 
 // Type-checked by vitest (typecheck in vite.config.ts): a day record as a
 // Firestore snapshot delivers it must fit the published DTOs, so consumers
@@ -39,4 +39,26 @@ test('a Firestore day snapshot with reservations fits ICalendarDayBrief', () => 
   expectTypeOf<Omit<typeof reservation, 'leaseID'>>().not.toExtend<ISlotReservation>();
   // A reservation's resource is always a Contactus contact.
   expectTypeOf({ ...reservation, resource: { ...reservation.resource, module: 'other' } }).not.toExtend<ISlotReservation>();
+});
+
+test('a destination day snapshot exposes incoming moves with stable identity', () => {
+  const moved = {
+    happeningID: 'hours',
+    slotID: '0',
+    originalDate: '2026-10-22',
+    start: { date: '2027-01-19', time: '23:30' },
+    end: { date: '2027-01-20', time: '00:30' },
+    timeZone: 'Europe/Dublin',
+  } as const;
+  const snapshot = { movedHere: [moved] } as const;
+  expectTypeOf(snapshot).toExtend<ICalendarDaySnapshot>();
+  expectTypeOf(snapshot).not.toExtend<ICalendarDayDbo>();
+  const day = { ...snapshot, happeningAdjustments: {} };
+  const canceledDay = { ...day, movedHere: [{ ...moved, canceled: true }] } as const;
+  expectTypeOf(day).toExtend<ICalendarDayBrief>();
+  expectTypeOf(canceledDay).toExtend<ICalendarDayBrief>();
+  expectTypeOf<ICalendarDayBrief['movedHere']>().toEqualTypeOf<readonly IMovedHere[] | undefined>();
+  expectTypeOf<Omit<typeof moved, 'originalDate'>>().not.toExtend<IMovedHere>();
+  expectTypeOf({ ...moved, start: { time: '23:30' } }).not.toExtend<IMovedHere>();
+  expectTypeOf({ ...moved, canceled: false }).not.toExtend<IMovedHere>();
 });
