@@ -24,9 +24,10 @@ type referenceRecurring struct {
 	request     calendariusmodels.CreateRecurringHappeningRequest
 	fingerprint string
 	active      bool
-	cancelled   map[string]bool      // slotID/date
-	moved       map[string]time.Time // slotID/date
-	applied     map[string]bool      // slotID/date/requestID and participants/requestID
+	cancelled   map[string]bool                                    // slotID/originalDate
+	movedTo     map[string]string                                  // slotID/originalDate -> destination date
+	movedHere   map[string]map[string]calendariusmodels.Occurrence // destination date -> slotID/originalDate
+	applied     map[string]bool                                    // slotID/date/requestID and participants/requestID
 	version     int64
 }
 
@@ -81,31 +82,32 @@ func (f *referenceRecurringFacade) CreateRecurringHappening(_ context.Context, u
 	}
 	f.happenings[result.HappeningID] = &referenceRecurring{
 		spaceID: spaceID, request: request, fingerprint: request.Fingerprint(), active: true,
-		cancelled: map[string]bool{}, moved: map[string]time.Time{}, applied: map[string]bool{},
+		cancelled: map[string]bool{}, movedTo: map[string]string{},
+		movedHere: map[string]map[string]calendariusmodels.Occurrence{}, applied: map[string]bool{},
 	}
 	return result, nil
 }
 
-func (f *referenceRecurringFacade) occurrence(userID, spaceID, happeningID, slotID, localDate, requestID string) (*referenceRecurring, time.Time, error) {
+func (f *referenceRecurringFacade) occurrence(userID, spaceID, happeningID, slotID, localDate, requestID string) (*referenceRecurring, calendariusmodels.Occurrence, error) {
 	if err := f.authorize(userID, spaceID); err != nil {
-		return nil, time.Time{}, err
+		return nil, calendariusmodels.Occurrence{}, err
 	}
 	if err := calendariusmodels.ValidateRecurringRequestID(requestID); err != nil {
-		return nil, time.Time{}, err
+		return nil, calendariusmodels.Occurrence{}, err
 	}
 	date, err := time.Parse(time.DateOnly, localDate)
 	if err != nil {
-		return nil, time.Time{}, calendariusmodels.ErrInvalidRecurringRequest
+		return nil, calendariusmodels.Occurrence{}, calendariusmodels.ErrInvalidRecurringRequest
 	}
 	h, slot, err := f.openSlot(spaceID, happeningID, slotID)
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, calendariusmodels.Occurrence{}, err
 	}
-	start, ok := referenceSlotStart(h.request, slot, date)
+	occurrence, ok := h.slotOccurrence(happeningID, slotID, slot, date)
 	if !ok {
-		return nil, time.Time{}, facade4calendarius.ErrOccurrenceNotFound
+		return nil, calendariusmodels.Occurrence{}, facade4calendarius.ErrOccurrenceNotFound
 	}
-	return h, start, nil
+	return h, occurrence, nil
 }
 
 // openSlot finds slotID of an open Happening of spaceID, whatever its
@@ -127,18 +129,23 @@ func (f *referenceRecurringFacade) openSlot(spaceID, happeningID, slotID string)
 	return nil, calendariusmodels.RecurringWeeklySlot{}, facade4calendarius.ErrRecurringHappeningNotFound
 }
 
-func referenceSlotStart(request calendariusmodels.CreateRecurringHappeningRequest, slot calendariusmodels.RecurringWeeklySlot, date time.Time) (time.Time, bool) {
-	if date.Format(time.DateOnly) < request.StartDate {
-		return time.Time{}, false
+func (h *referenceRecurring) slotOccurrence(happeningID, slotID string, slot calendariusmodels.RecurringWeeklySlot, date time.Time) (calendariusmodels.Occurrence, bool) {
+	localDate := date.Format(time.DateOnly)
+	if localDate < h.request.StartDate {
+		return calendariusmodels.Occurrence{}, false
 	}
 	for _, code := range slot.Weekdays {
 		if weekday, _ := code.GoWeekday(); weekday == date.Weekday() {
-			loc, _ := calendariusmodels.LoadRecurringTimeZone(request.TimeZone)
+			loc, _ := calendariusmodels.LoadRecurringTimeZone(h.request.TimeZone)
 			clock, _ := time.Parse("15:04", slot.Start)
-			return calendariusmodels.ResolveLocalTime(date.Year(), date.Month(), date.Day(), clock.Hour(), clock.Minute(), loc), true
+			start := calendariusmodels.ResolveLocalTime(date.Year(), date.Month(), date.Day(), clock.Hour(), clock.Minute(), loc)
+			return calendariusmodels.Occurrence{
+				Start: start, End: start.Add(time.Duration(slot.DurationMinutes) * time.Minute),
+				HappeningID: happeningID, SlotID: slotID, LocalDate: localDate, OriginalStart: start,
+			}, true
 		}
 	}
-	return time.Time{}, false
+	return calendariusmodels.Occurrence{}, false
 }
 
 func (f *referenceRecurringFacade) CancelOccurrence(_ context.Context, userID, spaceID, happeningID, slotID, localDate, _, requestID string) error {
@@ -146,8 +153,14 @@ func (f *referenceRecurringFacade) CancelOccurrence(_ context.Context, userID, s
 	if err != nil {
 		return err
 	}
-	return h.apply(slotID+"/"+localDate+"/"+requestID, calendariusmodels.RecurringMutationOptions{}, func() {
-		h.cancelled[slotID+"/"+localDate] = true
+	key := slotID + "/" + localDate
+	return h.apply(key+"/"+requestID, calendariusmodels.RecurringMutationOptions{}, func() {
+		h.cancelled[key] = true
+		if dest, moved := h.movedTo[key]; moved {
+			occurrence := h.movedHere[dest][key]
+			occurrence.Cancelled = true
+			h.movedHere[dest][key] = occurrence
+		}
 	})
 }
 
@@ -159,20 +172,27 @@ func (f *referenceRecurringFacade) RescheduleOccurrenceWithOptions(_ context.Con
 	if err := options.Validate(); err != nil {
 		return err
 	}
-	h, original, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, requestID)
+	h, occurrence, err := f.occurrence(userID, spaceID, happeningID, slotID, localDate, requestID)
 	if err != nil {
 		return err
-	}
-	if shift := newStart.Sub(original); shift > calendariusmodels.OccurrenceRescheduleMaxShift || -shift > calendariusmodels.OccurrenceRescheduleMaxShift {
-		return calendariusmodels.ErrInvalidRecurringRequest
 	}
 	loc, _ := calendariusmodels.LoadRecurringTimeZone(h.request.TimeZone)
 	if err = calendariusmodels.ValidateOccurrenceStart(newStart, loc); err != nil {
 		return err
 	}
-	return h.apply(slotID+"/"+localDate+"/"+requestID, options, func() {
-		delete(h.cancelled, slotID+"/"+localDate)
-		h.moved[slotID+"/"+localDate] = newStart
+	key := slotID + "/" + localDate
+	return h.apply(key+"/"+requestID, options, func() {
+		delete(h.cancelled, key)
+		delete(h.movedHere[h.movedTo[key]], key)
+		dest := newStart.In(loc).Format(time.DateOnly)
+		if h.movedHere[dest] == nil {
+			h.movedHere[dest] = map[string]calendariusmodels.Occurrence{}
+		}
+		h.movedTo[key] = dest
+		occurrence.End = newStart.Add(occurrence.End.Sub(occurrence.Start))
+		occurrence.Start = newStart
+		occurrence.Rescheduled = true
+		h.movedHere[dest][key] = occurrence
 	})
 }
 
@@ -250,30 +270,43 @@ func (f *referenceRecurringFacade) ExpandOccurrences(_ context.Context, _, happe
 	if h == nil {
 		return nil, facade4calendarius.ErrRecurringHappeningNotFound
 	}
+	loc, _ := calendariusmodels.LoadRecurringTimeZone(h.request.TimeZone)
+	calendarDate := func(instant time.Time) time.Time {
+		year, month, day := instant.In(loc).Date()
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	}
+	firstDay, lastDay := calendarDate(from), calendarDate(to)
 	var result []calendariusmodels.Occurrence
-	for day := from.AddDate(0, 0, -32); day.Before(to.AddDate(0, 0, 32)); day = day.AddDate(0, 0, 1) {
+	appendIfInRange := func(occurrence calendariusmodels.Occurrence) {
+		if !occurrence.Start.Before(from) && occurrence.Start.Before(to) {
+			result = append(result, occurrence)
+		}
+	}
+	// A gap can push a recurrence from the preceding local day past midnight.
+	for day := firstDay.AddDate(0, 0, -1); !day.After(lastDay); day = day.AddDate(0, 0, 1) {
+		localDate := day.Format(time.DateOnly)
 		for i, slot := range h.request.Slots {
-			original, ok := referenceSlotStart(h.request, slot, day)
-			if !ok {
+			slotID := h.request.SlotID(i)
+			key := slotID + "/" + localDate
+			if _, moved := h.movedTo[key]; moved {
 				continue
 			}
-			key := h.request.SlotID(i) + "/" + day.Format(time.DateOnly)
-			start, moved := h.moved[key]
-			if !moved {
-				start = original
+			if occurrence, ok := h.slotOccurrence(happeningID, slotID, slot, day); ok {
+				occurrence.Cancelled = h.cancelled[key]
+				appendIfInRange(occurrence)
 			}
-			if start.Before(from) || !start.Before(to) {
-				continue
+		}
+		if !day.Before(firstDay) {
+			for _, occurrence := range h.movedHere[localDate] {
+				appendIfInRange(occurrence)
 			}
-			result = append(result, calendariusmodels.Occurrence{
-				Start: start, End: start.Add(time.Duration(slot.DurationMinutes) * time.Minute),
-				HappeningID: happeningID, SlotID: h.request.SlotID(i), LocalDate: day.Format(time.DateOnly),
-				OriginalStart: original, Cancelled: h.cancelled[key], Rescheduled: moved,
-			})
 		}
 	}
 	sort.SliceStable(result, func(i, j int) bool {
 		if result[i].Start.Equal(result[j].Start) {
+			if result[i].SlotID == result[j].SlotID {
+				return result[i].LocalDate < result[j].LocalDate
+			}
 			return result[i].SlotID < result[j].SlotID
 		}
 		return result[i].Start.Before(result[j].Start)

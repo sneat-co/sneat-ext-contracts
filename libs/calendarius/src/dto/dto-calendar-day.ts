@@ -1,5 +1,5 @@
 import { IByUser, timestamp } from '@sneat/dto';
-import { IHappeningSlot } from './happening';
+import { IDateTime, IHappeningSlot } from './happening';
 
 export interface ICancellation {
   /** A Firestore timestamp as stored; an ISO 8601 string where a client materializes it. */
@@ -72,12 +72,30 @@ export interface IHappeningAdjustment {
   readonly slots: Readonly<Record<string, ISlotAdjustment>>;
 }
 
+/** An occurrence moved here from another local date. */
+export interface IMovedHere {
+  readonly happeningID: string;
+  readonly slotID: string;
+  /** YYYY-MM-DD in the slot's time zone. Stays the same when moved or canceled. */
+  readonly originalDate: string;
+  /** Local YYYY-MM-DD and HH:MM. The date matches the containing day record. */
+  readonly start: Required<IDateTime>;
+  /** Local YYYY-MM-DD and HH:MM. The date may be later if the slot crosses midnight. */
+  readonly end: Required<IDateTime>;
+  /** The slot's IANA time zone. */
+  readonly timeZone: string;
+  /** Present when canceled at the moved time. */
+  readonly canceled?: true;
+}
+
 export interface ICalendarDayBrief {
   /** Legacy clients may materialize these; the persisted DBO is keyed by date. */
   readonly spaceID?: string;
   readonly date?: string;
   readonly happeningIDs?: string[];
   readonly happeningAdjustments: Readonly<Record<string, IHappeningAdjustment>>;
+  /** Occurrences moved to this day, unique by (happeningID, slotID, originalDate). */
+  readonly movedHere?: readonly IMovedHere[];
 }
 
 export type ICalendarDayDbo = ICalendarDayBrief;

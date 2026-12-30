@@ -186,6 +186,15 @@ var corruptions = []struct {
 		{"Expand", 0, "dropped", "moved-in occurrences = "},
 		{"Expand", 1, "dropped", "cancel after reschedule = "},
 	}},
+	{"recurring", "LongMovesUseExactStartAndPreserveOriginalIdentity", []corruption{
+		{"Expand", 0, "dropped", "want exactly one moved occurrence"},
+		{"Expand", 0, "0.LocalDate=2027-01-19", "moved occurrence = "},
+		{"Expand", 1, "", "moved start at the exclusive end of the range:"},
+		{"Expand", 2, "", "moved occurrence still expands at its original start:"},
+		{"Expand", 3, "0.Cancelled", "moved occurrence = "},
+		{"Expand", 4, "0.Start", "moved occurrence = "},
+		{"Expand", 5, "", "moved occurrence still expands at the previous destination:"},
+	}},
 	{"recurring", "MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", []corruption{
 		{"Expand", 0, "0.Cancelled", "refused writes changed the occurrence:"},
 	}},

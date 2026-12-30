@@ -71,9 +71,9 @@ const (
 	// RecurringDurationMaxMinutes bounds one occurrence (or availability
 	// window) to a single day.
 	RecurringDurationMaxMinutes = 24 * 60
-	// OccurrenceRescheduleMaxShift bounds how far a rescheduled occurrence may
-	// move from its original start. Providers rely on it to find moved
-	// occurrences when expanding a window.
+	// OccurrenceRescheduleMaxShift was the historical cap on reschedule distance.
+	//
+	// Deprecated: Rescheduling and expansion no longer impose a shift limit.
 	OccurrenceRescheduleMaxShift = 31 * 24 * time.Hour
 	// RecurringRequestIDHistoryMin is how many applied request IDs a provider
 	// keeps per occurrence (and per Happening for SetParticipants), at least.

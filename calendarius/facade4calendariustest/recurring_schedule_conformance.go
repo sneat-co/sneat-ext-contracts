@@ -195,7 +195,6 @@ func runRecurringScheduleFacadeConformance(
 			{"before start date", facade.CancelOccurrence(ctx, user, space, id, "0", "2026-09-24", "", "r4"), facade4calendarius.ErrOccurrenceNotFound},
 			{"bad date", facade.CancelOccurrence(ctx, user, space, id, "0", "22-10-2026", "", "r5"), calendariusmodels.ErrInvalidRecurringRequest},
 			{"no request ID", facade.CancelOccurrence(ctx, user, space, id, "0", "2026-10-22", "", ""), calendariusmodels.ErrInvalidRecurringRequest},
-			{"too far", facade.RescheduleOccurrence(ctx, user, space, id, "0", "2026-10-22", from.AddDate(0, 3, 0), "r6"), calendariusmodels.ErrInvalidRecurringRequest},
 			{"outsider", facade.CancelOccurrence(ctx, RecurringScheduleConformanceOutsiderID, space, id, "0", "2026-10-22", "", "r7"), facade4calendarius.ErrEventHappeningUnauthorized},
 			{"duplicate participants", facade.SetParticipants(ctx, user, space, id, []string{"a", "a"}, "r8"), calendariusmodels.ErrInvalidRecurringRequest},
 		}
@@ -465,6 +464,58 @@ func runRecurringScheduleFacadeConformance(
 		}
 		if o := firstOccurrence(t, facade, id); o.LocalDate != "2026-10-15" || !o.Cancelled || !o.Rescheduled || !o.Start.Equal(moved) {
 			t.Fatalf("cancel after reschedule = %+v", o)
+		}
+	})
+
+	t.Run("LongMovesUseExactStartAndPreserveOriginalIdentity", func(t conformanceT) {
+		facade := newFacade(t)
+		id := create(t, facade, "create-long-move")
+		const slotID, originalDate = "0", "2026-10-22"
+		original := time.Date(2026, time.October, 22, 18, 0, 0, 0, dublin)
+		forward := time.Date(2027, time.January, 19, 0, 15, 0, 0, dublin)
+		backward := time.Date(2026, time.July, 7, 0, 15, 0, 0, dublin)
+		read := func(start, end time.Time) []calendariusmodels.Occurrence {
+			t.Helper()
+			got, err := facade.ExpandOccurrences(ctx, space, id, "", start.UTC(), end.UTC())
+			if err != nil {
+				t.Fatalf("ExpandOccurrences(%v, %v) error = %v", start, end, err)
+			}
+			return got
+		}
+		checkMoved := func(start time.Time, cancelled bool) {
+			t.Helper()
+			got := read(start, start.Add(time.Minute))
+			if len(got) != 1 {
+				t.Fatalf("at %v got %+v, want exactly one moved occurrence", start, got)
+			}
+			o := got[0]
+			if o.HappeningID != id || o.SlotID != slotID || o.LocalDate != originalDate || !o.OriginalStart.Equal(original) ||
+				!o.Rescheduled || o.Cancelled != cancelled || !o.Start.Equal(start) || !o.End.Equal(start.Add(time.Hour)) {
+				t.Fatalf("moved occurrence = %+v, want %s/%s/%s at %v (cancelled=%t)", o, id, slotID, originalDate, start, cancelled)
+			}
+		}
+
+		if err := facade.RescheduleOccurrence(ctx, user, space, id, slotID, originalDate, forward, "move-forward"); err != nil {
+			t.Fatalf("long move forward: %v", err)
+		}
+		checkMoved(forward, false)
+		if got := read(forward.Add(-time.Minute), forward); len(got) != 0 {
+			t.Fatalf("moved start at the exclusive end of the range: %+v", got)
+		}
+		if got := read(original, original.Add(time.Minute)); len(got) != 0 {
+			t.Fatalf("moved occurrence still expands at its original start: %+v", got)
+		}
+		if err := facade.CancelOccurrence(ctx, user, space, id, slotID, originalDate, "", "cancel-long-move"); err != nil {
+			t.Fatalf("cancel moved original identity: %v", err)
+		}
+		checkMoved(forward, true)
+
+		if err := facade.RescheduleOccurrence(ctx, user, space, id, slotID, originalDate, backward, "move-backward"); err != nil {
+			t.Fatalf("long move backward before the series start: %v", err)
+		}
+		checkMoved(backward, false)
+		if got := read(forward, forward.Add(time.Minute)); len(got) != 0 {
+			t.Fatalf("moved occurrence still expands at the previous destination: %+v", got)
 		}
 	})
 
