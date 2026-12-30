@@ -1,3 +1,17 @@
+## 0.0.13 (2026-12-30)
+
+### 🩹 Fixes
+
+- Accept Calendarius contract 0.32 as a peer while preserving the previous compatible versions. ([86ea947](https://github.com/sneat-co/sneat-ext-contracts/commit/86ea947))
+
+### 🧱 Updated Dependencies
+
+- Updated calendarius-contract to 0.32.0
+
+### ❤️ Thank You
+
+- Alexander Trakhimenok
+
 ## 0.0.12 (2026-12-25)
 
 ### 🩹 Fixes
