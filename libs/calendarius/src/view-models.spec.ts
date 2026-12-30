@@ -113,9 +113,10 @@ describe('view-models', () => {
   });
 
   describe('sortSlotItems', () => {
+    const happening = { id: 'happening', space: { id: 'space' } };
     const createMockSlot = (time: string, title: string): ISlotUIContext => ({
       slot: { id: 'test', repeats: 'once' },
-      happening: {} as any,
+      happening,
       title,
       timing: { start: { time } },
       repeats: 'once',
@@ -147,7 +148,7 @@ describe('view-models', () => {
     it('should handle slots without start time', () => {
       const slotA: ISlotUIContext = {
         slot: { id: 'test', repeats: 'once' },
-        happening: {} as any,
+        happening,
         title: 'Meeting A',
         timing: { start: {} },
         repeats: 'once',
