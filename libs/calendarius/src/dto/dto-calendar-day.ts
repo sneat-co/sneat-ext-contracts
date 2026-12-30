@@ -78,7 +78,10 @@ export interface IMovedHere {
   readonly slotID: string;
   /** YYYY-MM-DD in the slot's time zone. Stays the same when moved or canceled. */
   readonly originalDate: string;
-  /** Local YYYY-MM-DD and HH:MM. The date matches the containing day record. */
+  /**
+   * Local YYYY-MM-DD and HH:MM. The date matches the containing day record.
+   * An ambiguous start in a clock fold denotes the earlier instant.
+   */
   readonly start: Required<IDateTime>;
   /**
    * Local YYYY-MM-DD and HH:MM. The date may be later if the slot crosses midnight.
@@ -92,6 +95,7 @@ export interface IMovedHere {
   readonly canceled?: true;
 }
 
+/** A calendar day normalized for consumers, with an empty adjustment map when absent in storage. */
 export interface ICalendarDayBrief {
   /** Legacy clients may materialize these; the persisted DBO is keyed by date. */
   readonly spaceID?: string;
@@ -107,4 +111,9 @@ export interface ICalendarDayBrief {
   readonly movedHere?: readonly IMovedHere[];
 }
 
+/** A calendar day DBO after normalization. */
 export type ICalendarDayDbo = ICalendarDayBrief;
+
+/** A raw calendar day snapshot. A destination-only day may omit happeningAdjustments. */
+export type ICalendarDaySnapshot = Omit<ICalendarDayDbo, 'happeningAdjustments'> &
+  Partial<Pick<ICalendarDayDbo, 'happeningAdjustments'>>;

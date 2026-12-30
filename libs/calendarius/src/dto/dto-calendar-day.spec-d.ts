@@ -1,5 +1,5 @@
 import { expectTypeOf, test } from 'vitest';
-import { ICalendarDayBrief, IMovedHere, ISlotAdjustment, ISlotReservation } from './dto-calendar-day';
+import { ICalendarDayBrief, ICalendarDayDbo, ICalendarDaySnapshot, IMovedHere, ISlotAdjustment, ISlotReservation } from './dto-calendar-day';
 
 // Type-checked by vitest (typecheck in vite.config.ts): a day record as a
 // Firestore snapshot delivers it must fit the published DTOs, so consumers
@@ -50,7 +50,10 @@ test('a destination day snapshot exposes incoming moves with stable identity', (
     end: { date: '2027-01-20', time: '00:30' },
     timeZone: 'Europe/Dublin',
   } as const;
-  const day = { happeningAdjustments: {}, movedHere: [moved] } as const;
+  const snapshot = { movedHere: [moved] } as const;
+  expectTypeOf(snapshot).toExtend<ICalendarDaySnapshot>();
+  expectTypeOf(snapshot).not.toExtend<ICalendarDayDbo>();
+  const day = { ...snapshot, happeningAdjustments: {} };
   const canceledDay = { ...day, movedHere: [{ ...moved, canceled: true }] } as const;
   expectTypeOf(day).toExtend<ICalendarDayBrief>();
   expectTypeOf(canceledDay).toExtend<ICalendarDayBrief>();

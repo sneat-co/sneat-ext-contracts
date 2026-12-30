@@ -195,6 +195,44 @@ func TestValidateOccurrenceStart(t *testing.T) {
 	}
 }
 
+func TestValidateOccurrenceStartUsesSlotLocalSeconds(t *testing.T) {
+	dublin, err := time.LoadLocation("Europe/Dublin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	localMinute := time.Date(1900, time.January, 2, 12, 0, 0, 0, dublin)
+	if utc := localMinute.UTC().Format(time.RFC3339); utc != "1900-01-02T12:25:21Z" {
+		t.Fatalf("test fixture: UTC start = %s", utc)
+	}
+	// An exact UTC minute is between local minutes under Dublin's old offset.
+	utcMinute := localMinute.UTC().Truncate(time.Minute)
+	for _, representation := range []*time.Location{time.UTC, dublin} {
+		if err := ValidateOccurrenceStart(localMinute.In(representation), dublin); err != nil {
+			t.Errorf("local minute expressed in %s: %v", representation, err)
+		}
+		if err := ValidateOccurrenceStart(utcMinute.In(representation), dublin); !errors.Is(err, ErrInvalidRecurringRequest) {
+			t.Errorf("unaligned instant expressed in %s: error = %v, want ErrInvalidRecurringRequest", representation, err)
+		}
+	}
+}
+
+func TestValidateOccurrenceEnd(t *testing.T) {
+	dublin, err := time.LoadLocation("Europe/Dublin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := time.Date(2026, time.October, 25, 0, 30, 0, 0, time.UTC)
+	for _, end := range []time.Time{first, first.Add(time.Hour)} {
+		if err := ValidateOccurrenceEnd(end, dublin); err != nil {
+			t.Errorf("fold end %v: %v", end, err)
+		}
+	}
+	last := time.Date(9999, time.December, 31, 23, 30, 0, 0, dublin)
+	if err := ValidateOccurrenceEnd(last.Add(time.Hour), dublin); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("unrepresentable end: error = %v, want ErrInvalidRecurringRequest", err)
+	}
+}
+
 func TestAppendRequestID(t *testing.T) {
 	var history []string
 	for i := range RecurringRequestIDHistoryMin + 5 {

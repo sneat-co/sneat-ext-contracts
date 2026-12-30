@@ -112,6 +112,8 @@ type RecurringScheduleFacade interface {
 	// ambiguous fall-back start is rejected with ErrInvalidRecurringRequest
 	// (calendariusmodels.ValidateOccurrenceStart). The end is the resolved
 	// start plus the occurrence's elapsed duration, including through a fold.
+	// It must also be a whole local minute in years 0001..9999
+	// (calendariusmodels.ValidateOccurrenceEnd).
 	RescheduleOccurrence(
 		ctx context.Context,
 		userID, spaceID, happeningID, slotID, localDate string,

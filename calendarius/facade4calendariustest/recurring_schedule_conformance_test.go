@@ -182,6 +182,10 @@ func (f *referenceRecurringFacade) RescheduleOccurrenceWithOptions(_ context.Con
 	if err = calendariusmodels.ValidateOccurrenceStart(newStart, loc); err != nil {
 		return err
 	}
+	end := newStart.Add(occurrence.End.Sub(occurrence.Start))
+	if err = calendariusmodels.ValidateOccurrenceEnd(end, loc); err != nil {
+		return err
+	}
 	key := slotID + "/" + localDate
 	return h.apply(key+"/"+requestID, options, func() {
 		delete(h.cancelled, key)
@@ -191,7 +195,7 @@ func (f *referenceRecurringFacade) RescheduleOccurrenceWithOptions(_ context.Con
 			h.movedHere[dest] = map[string]calendariusmodels.Occurrence{}
 		}
 		h.movedTo[key] = dest
-		occurrence.End = newStart.Add(occurrence.End.Sub(occurrence.Start))
+		occurrence.End = end
 		occurrence.Start = newStart
 		occurrence.Rescheduled = true
 		h.movedHere[dest][key] = occurrence

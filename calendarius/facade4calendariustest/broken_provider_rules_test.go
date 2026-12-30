@@ -197,6 +197,10 @@ var corruptions = []struct {
 		{"Expand", 5, "0.Cancelled", "moved occurrences = "},
 		{"Expand", 6, "0.Start", "moved occurrences = "},
 		{"Expand", 7, "0.LocalDate=2026-10-22", "moved occurrences = "},
+		{"Expand", 8, "dropped", "want 1 moved occurrences"},
+		{"Expand", 9, "", "return to the original day emitted the old time:"},
+		{"Expand", 10, "", "return to the original day left a previous destination:"},
+		{"Expand", 11, "0.LocalDate=2026-10-22", "moved occurrences = "},
 	}},
 	{"recurring", "MalformedSpaceIDOrBlankUserIsAnErrorNotAPanic", []corruption{
 		{"Expand", 0, "0.Cancelled", "refused writes changed the occurrence:"},

@@ -434,6 +434,7 @@ func runRecurringScheduleFacadeConformance(
 		for name, start := range map[string]time.Time{
 			"zero":                     {},
 			"five-digit year":          time.Date(10000, time.May, 1, 9, 0, 0, 0, time.UTC),
+			"end year overflows":       time.Date(9999, time.December, 31, 23, 30, 0, 0, dublin),
 			"second pass through fold": time.Date(2026, time.October, 25, 1, 30, 0, 0, time.UTC),
 			"seconds":                  time.Date(2026, time.October, 23, 10, 0, 30, 0, dublin),
 		} {
@@ -540,6 +541,19 @@ func runRecurringScheduleFacadeConformance(
 			t.Fatalf("long move backward before the series start: %v", err)
 		}
 		checkMoved(backward, expectedOccurrence{original: original})
+		checkMoved(forward, other)
+
+		returnStart := original.Add(time.Hour)
+		if err := facade.RescheduleOccurrence(ctx, user, space, id, slotID, originalDate, returnStart, "return-to-original-day"); err != nil {
+			t.Fatalf("move back to the original day at a new time: %v", err)
+		}
+		checkMoved(returnStart, expectedOccurrence{original: original})
+		if got := read(original, returnStart); len(got) != 0 {
+			t.Fatalf("return to the original day emitted the old time: %+v", got)
+		}
+		if got := read(backward, backward.Add(time.Minute)); len(got) != 0 {
+			t.Fatalf("return to the original day left a previous destination: %+v", got)
+		}
 		checkMoved(forward, other)
 	})
 

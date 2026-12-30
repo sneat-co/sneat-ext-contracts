@@ -370,15 +370,32 @@ func sameWallClock(t time.Time, year int, month time.Month, day, hour, minute in
 // wall-clock minute in loc, with a year in 0001..9999. The later instant of
 // a fall-back fold fails because it does not round-trip through ResolveLocalTime.
 func ValidateOccurrenceStart(start time.Time, loc *time.Location) error {
-	if start.IsZero() || start.Second() != 0 || start.Nanosecond() != 0 {
-		return invalidRecurring("start must be a whole minute")
+	if start.IsZero() {
+		return invalidRecurring("start is required")
 	}
 	local := start.In(loc)
-	if local.Year() < 1 || local.Year() > 9999 {
-		return invalidRecurring("local start year must be in 0001..9999, got %d", local.Year())
+	if err := validateOccurrenceLocalMinute(local, "start"); err != nil {
+		return err
 	}
 	if resolved := ResolveLocalTime(local.Year(), local.Month(), local.Day(), local.Hour(), local.Minute(), loc); !resolved.Equal(start) {
 		return invalidRecurring("start %s is the later instant of an ambiguous local time in %s; it cannot be stored", start.UTC().Format(time.RFC3339), loc)
+	}
+	return nil
+}
+
+// ValidateOccurrenceEnd checks that the elapsed end is storable as a local
+// wall-clock minute in loc, with a year in 0001..9999. Either instant of an
+// ambiguous end is valid because the start and elapsed duration resolve it.
+func ValidateOccurrenceEnd(end time.Time, loc *time.Location) error {
+	return validateOccurrenceLocalMinute(end.In(loc), "end")
+}
+
+func validateOccurrenceLocalMinute(local time.Time, field string) error {
+	if local.Second() != 0 || local.Nanosecond() != 0 {
+		return invalidRecurring("%s must be a whole local minute", field)
+	}
+	if local.Year() < 1 || local.Year() > 9999 {
+		return invalidRecurring("local %s year must be in 0001..9999, got %d", field, local.Year())
 	}
 	return nil
 }
