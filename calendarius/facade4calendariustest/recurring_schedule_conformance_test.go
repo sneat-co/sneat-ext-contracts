@@ -24,11 +24,13 @@ type referenceRecurring struct {
 	request     calendariusmodels.CreateRecurringHappeningRequest
 	fingerprint string
 	active      bool
-	cancelled   map[string]bool                                    // slotID/originalDate
-	movedTo     map[string]string                                  // slotID/originalDate -> destination date
-	movedHere   map[string]map[string]calendariusmodels.Occurrence // destination date -> slotID/originalDate
-	applied     map[string]bool                                    // slotID/date/requestID and participants/requestID
-	version     int64
+	cancelled   map[string]bool   // slotID/originalDate
+	movedTo     map[string]string // slotID/originalDate -> destination date
+	// This test-only index also holds same-day changes. In the day DTO, those
+	// changes appear in happeningAdjustments only.
+	movedHere map[string]map[string]calendariusmodels.Occurrence // destination date -> slotID/originalDate
+	applied   map[string]bool                                    // slotID/date/requestID and participants/requestID
+	version   int64
 }
 
 // apply runs the part of a mutation every provider orders the same way: a

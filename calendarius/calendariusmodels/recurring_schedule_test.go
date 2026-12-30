@@ -164,6 +164,8 @@ func TestValidateOccurrenceStart(t *testing.T) {
 	newYork, _ := time.LoadLocation("America/New_York")
 	for name, start := range map[string]time.Time{
 		"zero":        {},
+		"year zero":   time.Date(0, time.May, 1, 9, 0, 0, 0, time.UTC),
+		"five digits": time.Date(10000, time.May, 1, 9, 0, 0, 0, time.UTC),
 		"seconds":     time.Date(2026, time.May, 1, 9, 0, 1, 0, newYork),
 		"nanos":       time.Date(2026, time.May, 1, 9, 0, 0, 5, newYork),
 		"fold second": time.Date(2026, time.November, 1, 6, 30, 0, 0, time.UTC), // 01:30 EST
@@ -178,6 +180,17 @@ func TestValidateOccurrenceStart(t *testing.T) {
 	} {
 		if err := ValidateOccurrenceStart(start, newYork); err != nil {
 			t.Errorf("%s: error = %v", name, err)
+		}
+	}
+	// The date is persisted in the slot's zone, where the year can differ.
+	tokyo, _ := time.LoadLocation("Asia/Tokyo")
+	utcLastYear := time.Date(9999, time.December, 31, 23, 0, 0, 0, time.UTC)
+	if err := ValidateOccurrenceStart(utcLastYear, tokyo); !errors.Is(err, ErrInvalidRecurringRequest) {
+		t.Errorf("local five-digit year: error = %v", err)
+	}
+	for _, year := range []int{1, 9999} {
+		if err := ValidateOccurrenceStart(time.Date(year, time.January, 1, 0, 1, 0, 0, time.UTC), time.UTC); err != nil {
+			t.Errorf("representable year %d: error = %v", year, err)
 		}
 	}
 }

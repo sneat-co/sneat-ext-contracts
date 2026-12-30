@@ -107,10 +107,11 @@ type RecurringScheduleFacade interface {
 	// RescheduleOccurrence moves one occurrence (identified by its original
 	// local date) to newStart, keeping its duration. There is no limit on the
 	// distance from the original start. Rescheduling a cancelled occurrence
-	// reinstates it at the new time. newStart is kept with minute
-	// precision as local time in the slot's zone: an instant with seconds, or
-	// the later instant of an ambiguous fall-back local time, is rejected with
-	// ErrInvalidRecurringRequest (calendariusmodels.ValidateOccurrenceStart).
+	// reinstates it at the new time. newStart must be a nonzero whole local
+	// minute in the slot's zone, in years 0001..9999. The later instant of an
+	// ambiguous fall-back start is rejected with ErrInvalidRecurringRequest
+	// (calendariusmodels.ValidateOccurrenceStart). The end is the resolved
+	// start plus the occurrence's elapsed duration, including through a fold.
 	RescheduleOccurrence(
 		ctx context.Context,
 		userID, spaceID, happeningID, slotID, localDate string,

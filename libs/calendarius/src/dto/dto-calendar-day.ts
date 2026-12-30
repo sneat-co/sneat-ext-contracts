@@ -80,7 +80,11 @@ export interface IMovedHere {
   readonly originalDate: string;
   /** Local YYYY-MM-DD and HH:MM. The date matches the containing day record. */
   readonly start: Required<IDateTime>;
-  /** Local YYYY-MM-DD and HH:MM. The date may be later if the slot crosses midnight. */
+  /**
+   * Local YYYY-MM-DD and HH:MM. The date may be later if the slot crosses midnight.
+   * If the end falls in a clock fold, the exact instant is the resolved start
+   * plus the elapsed duration recorded on the original day's slot adjustment.
+   */
   readonly end: Required<IDateTime>;
   /** The slot's IANA time zone. */
   readonly timeZone: string;
@@ -94,7 +98,12 @@ export interface ICalendarDayBrief {
   readonly date?: string;
   readonly happeningIDs?: string[];
   readonly happeningAdjustments: Readonly<Record<string, IHappeningAdjustment>>;
-  /** Occurrences moved to this day, unique by (happeningID, slotID, originalDate). */
+  /**
+   * Cross-day moves into this day, unique by (happeningID, slotID, originalDate).
+   * The original day's slot adjustment suppresses the occurrence at its old time.
+   * Moving again removes the entry from its previous destination. Changes within
+   * the original day, including moves back to it, use only happeningAdjustments.
+   */
   readonly movedHere?: readonly IMovedHere[];
 }
 
