@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	github.com/crediterra/money v0.4.4
 	github.com/dal-go/dalgo v0.105.8
-	github.com/sneat-co/sneat-go-core v0.95.9
+	github.com/sneat-co/sneat-go-core v0.95.13
 	github.com/stretchr/testify v1.12.1
 	github.com/strongo/decimal v0.2.0
 )
